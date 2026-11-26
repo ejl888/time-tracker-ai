@@ -150,6 +150,12 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - The end time starts equal to the start time; the app only reports "end must be after start" once the end time was
   changed or on save.
 - Enter saves, Esc cancels. After saving a new entry the next empty row opens with the cursor on the end time.
+- Label (US-09): typing suggests labels that contain the typed letters, those that start with them first, then by name;
+  deleted labels are not suggested. A typed name that matches a label exactly, ignoring case, is that label.
+- Description (US-10): typing suggests earlier descriptions that contain the typed letters, each once (ignoring case
+  and spaces around it) with its most recent spelling, one that matches the typed text exactly first, then the most
+  recently used, at most six. Picking one also fills in the label of its most recent entry, unless that label is
+  deleted.
 - New label (US-23): when the typed label matches no existing label, the suggestions offer "Create label …".
   A confirmation shows the name and a billable checkbox (checked by default). Cancelling creates nothing and
   keeps the typed text in the label field.
