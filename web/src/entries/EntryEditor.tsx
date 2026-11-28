@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { EntryChanges } from '../domain/entries.ts'
+import type { EntryChanges, RecentDescription } from '../domain/entries.ts'
 import { dateOf, endTimeOf, startTimeOf } from '../domain/entries.ts'
 import type { Entry, Label } from '../domain/records.ts'
 import { formatEndTime, formatTime } from '../domain/timeText.ts'
@@ -15,6 +15,8 @@ interface EntryEditorProps {
   entry: Entry
   /** Labels that are not deleted, to pick from. */
   labels: Label[]
+  /** Earlier descriptions, to suggest. */
+  descriptions: RecentDescription[]
   /** The entry's own label, which may be deleted; undefined when it is not stored. */
   label: Label | undefined
   /** Warns about the typed times, e.g. which other entries they overlap. */
@@ -57,6 +59,7 @@ function ownLabelOf(
 export function EntryEditor({
   entry,
   labels,
+  descriptions,
   label,
   warn,
   update,
@@ -80,6 +83,7 @@ export function EntryEditor({
       timeZone={entry.timeZone}
       onChange={(changes) => setDraft({ ...draft, ...changes })}
       labels={labels}
+      descriptions={descriptions}
       ownLabel={ownLabelOf(entry, label)}
       endTouched
       warn={warn}

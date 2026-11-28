@@ -705,7 +705,7 @@ test('opening a day discards what was typed in the add row', async () => {
   const { user } = await renderPage()
   const row = await findAddRow(WED)
   await user.type(
-    row.getByRole('textbox', { name: 'Description' }),
+    row.getByRole('combobox', { name: 'Description' }),
     'Not saved',
   )
   await user.clear(row.getByRole('textbox', { name: 'End' }))
@@ -715,14 +715,14 @@ test('opening a day discards what was typed in the add row', async () => {
 
   await waitForAddTimes(TUE, '09:00', '09:00')
   expect(
-    (await findAddRow(TUE)).getByRole('textbox', { name: 'Description' }),
+    (await findAddRow(TUE)).getByRole('combobox', { name: 'Description' }),
   ).toHaveValue('')
 
   await open(user, WED)
 
   await waitForAddTimes(WED, '09:00', '09:00')
   expect(
-    (await findAddRow(WED)).getByRole('textbox', { name: 'Description' }),
+    (await findAddRow(WED)).getByRole('combobox', { name: 'Description' }),
   ).toHaveValue('')
 })
 
@@ -740,7 +740,7 @@ test('opening a day closes an open editor and discards its changes', async () =>
   await findDay(WED)
   const editor = await openEntry(user, WED, '09:00')
   await user.type(
-    editor.getByRole('textbox', { name: 'Description' }),
+    editor.getByRole('combobox', { name: 'Description' }),
     ' not saved',
   )
 
@@ -764,7 +764,7 @@ test('clicking in the open day keeps it open and keeps what was typed', async ()
   const { user } = await renderPage()
   const section = await findDay(WED)
   const row = await findAddRow(WED)
-  const description = row.getByRole('textbox', { name: 'Description' })
+  const description = row.getByRole('combobox', { name: 'Description' })
   await user.type(description, 'Typed')
 
   await user.click(section)
@@ -783,7 +783,7 @@ test('clicking in the open day keeps an open editor', async () => {
   })
   await findDay(WED)
   const editor = await openEntry(user, WED, '09:00')
-  const description = editor.getByRole('textbox', { name: 'Description' })
+  const description = editor.getByRole('combobox', { name: 'Description' })
   await user.type(description, 'Typed')
 
   await user.click(day(WED))
@@ -1035,12 +1035,14 @@ test('keeps the prefilled times when a description is typed before a slow prefil
   })
   await open(user, TUE)
   const row = await findAddRow(TUE)
-  await user.type(row.getByRole('textbox', { name: 'Description' }), 'Email')
+  await user.type(row.getByRole('combobox', { name: 'Description' }), 'Email')
 
   await prefill.release()
 
   await waitForAddTimes(TUE, '10:30', '10:30')
-  expect(row.getByRole('textbox', { name: 'Description' })).toHaveValue('Email')
+  expect(row.getByRole('combobox', { name: 'Description' })).toHaveValue(
+    'Email',
+  )
 })
 
 test('a slow save does not reopen an editor that was cancelled meanwhile', async () => {

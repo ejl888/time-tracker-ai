@@ -528,7 +528,7 @@ test('going to another week closes an open editor and discards its changes', asy
   await week47()
   const editor = await openEditor(user)
   await user.type(
-    editor.getByRole('textbox', { name: 'Description' }),
+    editor.getByRole('combobox', { name: 'Description' }),
     'Not saved',
   )
 
@@ -553,7 +553,7 @@ test('going to another week discards what was typed in the add row', async () =>
   const { user } = await renderPage({ contract: weekly })
   await week47()
   const description = async () =>
-    (await findAddRow()).getByRole('textbox', { name: 'Description' })
+    (await findAddRow()).getByRole('combobox', { name: 'Description' })
   await user.type(await description(), 'Not saved')
 
   await click(user, 'Previous week')

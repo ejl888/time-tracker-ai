@@ -110,6 +110,25 @@ Given(
   },
 )
 
+// The description is kept exactly as given, spaces around it included.
+Given(
+  'an entry on {date} from {time} to {time} described {string} labelled {name}',
+  async function (
+    this: TimetrackerWorld,
+    date: Temporal.PlainDate,
+    start: Temporal.PlainTime,
+    end: Temporal.PlainTime,
+    description: string,
+    name: string,
+  ) {
+    await addEntry(this, date, start, end, name, description)
+    assert.ok(
+      this.lastResult?.ok,
+      `could not add the entry: ${JSON.stringify(this.lastResult)}`,
+    )
+  },
+)
+
 Given(
   'these entries on {date}:',
   async function (

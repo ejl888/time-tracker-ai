@@ -55,6 +55,7 @@ export function DayEntries({
                 <EntryEditor
                   entry={entry}
                   labels={day.labels}
+                  descriptions={day.descriptions}
                   label={labelOf(entry)}
                   warn={overlapWarning(day, entry.timeZone, entry.id)}
                   update={(changes) => entries.update(entry.id, changes)}

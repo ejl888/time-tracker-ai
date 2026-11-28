@@ -371,9 +371,9 @@ async function fillAddForm(
     if (label) await user.type(field, label)
   }
   if (description !== undefined) {
-    await user.clear(row.getByRole('textbox', { name: 'Description' }))
+    await user.clear(row.getByRole('combobox', { name: 'Description' }))
     await user.type(
-      row.getByRole('textbox', { name: 'Description' }),
+      row.getByRole('combobox', { name: 'Description' }),
       description,
     )
   }
@@ -423,7 +423,7 @@ test('adds an entry in time order, updates the worked hours and prefills the add
   expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveValue('16:00')
   expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('16:00')
   expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
-  expect(addForm().getByRole('textbox', { name: 'Description' })).toHaveValue(
+  expect(addForm().getByRole('combobox', { name: 'Description' })).toHaveValue(
     '',
   )
   expect(addForm().queryByRole('alert')).not.toBeInTheDocument()
@@ -440,7 +440,7 @@ test('adds an entry when Enter is pressed in a field', async () => {
     description: 'Review',
   })
   await user.type(
-    addForm().getByRole('textbox', { name: 'Description' }),
+    addForm().getByRole('combobox', { name: 'Description' }),
     '{Enter}',
   )
 
@@ -602,7 +602,7 @@ test("clicking a row opens the editor with that entry's values and focus on Desc
   expect(editor.getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
     'Client',
   )
-  const description = editor.getByRole('textbox', { name: 'Description' })
+  const description = editor.getByRole('combobox', { name: 'Description' })
   expect(description).toHaveValue('Email')
   expect(description).toHaveFocus()
   for (const name of ['Save', 'Cancel', 'Delete']) {
@@ -651,7 +651,7 @@ test('Cancel closes the editor without saving', async () => {
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const description = editor.getByRole('textbox', { name: 'Description' })
+  const description = editor.getByRole('combobox', { name: 'Description' })
   await user.clear(description)
   await user.type(description, 'Review')
 
@@ -711,7 +711,7 @@ test("changes an entry's description with the Save button", async () => {
   const { user, entries } = await renderPage(workLabels, twoEntries)
   const [first] = await findEntries(2)
   const editor = await openEntry(user, first.item)
-  const description = editor.getByRole('textbox', { name: 'Description' })
+  const description = editor.getByRole('combobox', { name: 'Description' })
 
   await user.clear(description)
   await user.type(description, 'Review')
@@ -1061,13 +1061,13 @@ test('after an add the next empty row shows the next prefill with focus on End',
     description: 'Review',
   })
   await user.type(
-    addForm().getByRole('textbox', { name: 'Description' }),
+    addForm().getByRole('combobox', { name: 'Description' }),
     '{Enter}',
   )
 
   await findEntries(2)
   await expectAddTimes('11:15', '11:15')
-  expect(addForm().getByRole('textbox', { name: 'Description' })).toHaveValue(
+  expect(addForm().getByRole('combobox', { name: 'Description' })).toHaveValue(
     '',
   )
   await waitFor(() => {
@@ -1143,7 +1143,7 @@ async function typeInEveryAddField(user: ReturnType<typeof userEvent.setup>) {
 async function expectAddRowReset(start: string, end: string) {
   await expectAddTimes(start, end)
   expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
-  expect(addForm().getByRole('textbox', { name: 'Description' })).toHaveValue(
+  expect(addForm().getByRole('combobox', { name: 'Description' })).toHaveValue(
     '',
   )
   expect(addForm().queryByRole('alert')).not.toBeInTheDocument()
@@ -2634,7 +2634,7 @@ test('the editor shows a deleted label and keeps it when Label is not changed', 
   const [, second] = await findEntries(2)
   const editor = await openEntry(user, second.item)
   expect(labelField(editor)).toHaveValue('Admin (deleted)')
-  const description = editor.getByRole('textbox', { name: 'Description' })
+  const description = editor.getByRole('combobox', { name: 'Description' })
   await user.clear(description)
   await user.type(description, 'Archive')
 
@@ -2731,6 +2731,7 @@ test('a label name typed before the labels arrive counts as that label once they
       entries={entryService}
       date={today}
       labels={labels}
+      descriptions={[]}
       timeZone={timeZone}
       prefill={undefined}
       warn={() => undefined}
@@ -2803,4 +2804,328 @@ test('the Label list is named after its field', async () => {
   await user.click(labelField())
 
   expect(screen.getByRole('listbox', { name: 'Label' })).toBeVisible()
+})
+
+// Description is a combobox too: typing suggests earlier descriptions that
+// contain the letters, most recently used first, each with the label it was
+// used with last. Picking one also fills in that label, unless it is deleted,
+// and keeps focus in Description. The list does not open on focus, only once
+// you type or press ↓.
+
+const descriptionLabels = [
+  { name: 'Client', billable: true },
+  { name: 'Admin', billable: false },
+  { name: 'Support', billable: true },
+]
+
+/** Entries on earlier days; most recently used first: Customer call, Daily standup, Invoice export API. */
+const earlierEntries: SeedEntry[] = [
+  {
+    date: '2026-11-16',
+    start: '09:00',
+    end: '10:00',
+    label: 'Client',
+    description: 'Invoice export API',
+  },
+  {
+    date: '2026-11-17',
+    start: '09:00',
+    end: '09:15',
+    label: 'Admin',
+    description: 'Daily standup',
+  },
+  {
+    date: '2026-11-17',
+    start: '10:00',
+    end: '11:00',
+    label: 'Support',
+    description: 'Customer call',
+  },
+]
+
+/** The Description field of the add row, or of the given editor. */
+function descriptionField(scope = addForm()) {
+  return scope.getByRole('combobox', { name: 'Description' })
+}
+
+/** The description shown in a suggestion, without its label chip. */
+function suggestedDescription(option: HTMLElement) {
+  const copy = option.cloneNode(true) as HTMLElement
+  copy.querySelector('.chip')?.remove()
+  return (copy.textContent ?? '').trim()
+}
+
+/** The descriptions in the open suggestion list, in order. */
+function suggestedDescriptions() {
+  return suggestionOptions().map(suggestedDescription)
+}
+
+/** The suggestion with this description. */
+function descriptionSuggestion(description: string) {
+  const found = suggestionOptions().find(
+    (option) => suggestedDescription(option) === description,
+  )
+  if (!found) {
+    throw new Error(
+      `no suggestion ${description}: ${suggestedDescriptions().join(', ')}`,
+    )
+  }
+  return found
+}
+
+/** The label chip of a suggestion, if any. */
+function chipOf(option: HTMLElement) {
+  return option.querySelector('.chip')
+}
+
+test('Description is an empty combobox with a placeholder whose list does not open on focus', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const description = descriptionField()
+  expect(description).toHaveValue('')
+  expect(description).toHaveAttribute(
+    'placeholder',
+    'Type to see earlier descriptions',
+  )
+  expect(description).toHaveAttribute('aria-autocomplete', 'list')
+
+  await user.click(description)
+
+  expect(description).toHaveFocus()
+  expectListClosed(description)
+})
+
+test('typing in Description suggests earlier descriptions with their label, most recent first', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const description = descriptionField()
+
+  await user.type(description, 'a')
+
+  expect(description).toHaveAttribute('aria-expanded', 'true')
+  expect(description).toHaveAttribute(
+    'aria-controls',
+    screen.getByRole('listbox').id,
+  )
+  expect(suggestedDescriptions()).toEqual([
+    'Customer call',
+    'Daily standup',
+    'Invoice export API',
+  ])
+  expect(activeSuggestion()).toBeDefined()
+  expect(description).toHaveAttribute(
+    'aria-activedescendant',
+    descriptionSuggestion('Customer call').id,
+  )
+  // The matched letters are highlighted.
+  expect(
+    descriptionSuggestion('Customer call').querySelector('mark'),
+  ).toHaveTextContent('a')
+  expect(
+    descriptionSuggestion('Invoice export API').querySelector('mark'),
+  ).toHaveTextContent('A')
+  // Each with the chip of its label, "nb" when it is not billable.
+  const support = chipOf(descriptionSuggestion('Customer call'))
+  expect(support).toHaveTextContent('Support')
+  expect(support).not.toHaveClass('nb')
+  const admin = chipOf(descriptionSuggestion('Daily standup'))
+  expect(admin).toHaveTextContent('Admin')
+  expect(admin).toHaveClass('nb')
+
+  await user.type(description, 'nd')
+
+  expect(suggestedDescriptions()).toEqual(['Daily standup'])
+  expect(
+    descriptionSuggestion('Daily standup').querySelector('mark'),
+  ).toHaveTextContent('and')
+})
+
+test('typing in Description that matches no earlier description shows no list', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const description = descriptionField()
+
+  await user.type(description, 'xyz')
+
+  expectListClosed(description)
+})
+
+test('ArrowDown in an empty Description opens the most recent descriptions, none of them active', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const description = descriptionField()
+  await user.click(description)
+
+  await user.keyboard('{ArrowDown}')
+
+  expect(description).toHaveAttribute('aria-expanded', 'true')
+  expect(suggestedDescriptions()).toEqual([
+    'Customer call',
+    'Daily standup',
+    'Invoice export API',
+  ])
+  expect(activeSuggestion()).toBeUndefined()
+  expect(description).not.toHaveAttribute('aria-activedescendant')
+})
+
+test('Enter picks a description and its label, keeps focus in Description, then a second Enter adds the entry', async () => {
+  const { user, entries, ids } = await renderPage(
+    descriptionLabels,
+    earlierEntries,
+  )
+  await screen.findByText('No entries')
+  await fillAddForm(user, { start: '13:00', end: '14:00', label: 'Client' })
+  const description = descriptionField()
+  await user.type(description, 'stand')
+
+  await user.keyboard('{Enter}')
+
+  expect(description).toHaveValue('Daily standup')
+  expect(description).toHaveFocus()
+  expectListClosed(description)
+  // The label used with it last replaces the one already chosen.
+  expect(labelField()).toHaveValue('Admin')
+  expect(labelField()).toHaveAccessibleDescription('Non-billable')
+  expect(screen.getByText('No entries')).toBeInTheDocument()
+
+  await user.keyboard('{Enter}')
+
+  await findEntries(1)
+  expect(await savedEntries(entries)).toEqual([
+    {
+      time: '13:00-14:00',
+      labelId: ids.get('Admin'),
+      description: 'Daily standup',
+    },
+  ])
+})
+
+test('clicking a description picks it and its label and keeps focus in Description', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const description = descriptionField()
+  await user.type(description, 'c')
+
+  await user.click(descriptionSuggestion('Customer call'))
+
+  expect(description).toHaveValue('Customer call')
+  expect(description).toHaveFocus()
+  expectListClosed(description)
+  expect(labelField()).toHaveValue('Support')
+  expect(labelField()).toHaveAccessibleDescription('Billable')
+})
+
+test('a description whose last label is deleted has no chip, and picking it leaves Label as it was', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries, [
+    'Support',
+  ])
+  await screen.findByText('No entries')
+  await fillAddForm(user, { label: 'Client' })
+  const description = descriptionField()
+  await user.type(description, 'cust')
+
+  expect(suggestedDescriptions()).toEqual(['Customer call'])
+  expect(chipOf(descriptionSuggestion('Customer call'))).toBeNull()
+
+  await user.keyboard('{Enter}')
+
+  expect(description).toHaveValue('Customer call')
+  expect(labelField()).toHaveValue('Client')
+  expect(labelField()).toHaveAccessibleDescription('Billable')
+})
+
+test('Esc in Description closes only the list; a second Esc resets the add row', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+  const start = addForm().getByRole('textbox', { name: 'Start' })
+  const end = addForm().getByRole('textbox', { name: 'End' })
+  const prefill = [
+    (start as HTMLInputElement).value,
+    (end as HTMLInputElement).value,
+  ] as const
+  await fillAddForm(user, { end: '23:00' })
+  const description = descriptionField()
+  await user.type(description, 'stand')
+
+  await user.keyboard('{Escape}')
+
+  expectListClosed(description)
+  expect(description).toHaveValue('stand')
+  expect(end).toHaveValue('23:00')
+
+  await user.keyboard('{Escape}')
+
+  await expectAddRowReset(...prefill)
+})
+
+test('an added description is suggested in the next add row', async () => {
+  const { user } = await renderPage(descriptionLabels)
+  await screen.findByText('No entries')
+
+  await addEntry(user, {
+    start: '09:00',
+    end: '10:00',
+    label: 'Client',
+    description: 'Quarterly report',
+  })
+  await findEntries(1)
+  await user.type(descriptionField(), 'quar')
+
+  expect(suggestedDescriptions()).toEqual(['Quarterly report'])
+  expect(chipOf(descriptionSuggestion('Quarterly report'))).toHaveTextContent(
+    'Client',
+  )
+})
+
+test('the editor suggests earlier descriptions, and picking one replaces the label', async () => {
+  const { user, entries, ids } = await renderPage(descriptionLabels, [
+    ...earlierEntries,
+    {
+      date: '2026-11-18',
+      start: '09:00',
+      end: '10:00',
+      label: 'Client',
+      description: 'Review',
+    },
+  ])
+  const [entry] = await findEntries(1)
+  const editor = await openEntry(user, entry.item)
+  const description = descriptionField(editor)
+  await user.clear(description)
+
+  await user.type(description, 'stand')
+
+  expect(suggestedDescriptions()).toEqual(['Daily standup'])
+
+  await user.keyboard('{Enter}')
+
+  expect(description).toHaveValue('Daily standup')
+  expect(description).toHaveFocus()
+  expect(labelField(editor)).toHaveValue('Admin')
+  expect(editorShown()).toBe(true)
+
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(async () =>
+    expect(await savedEntries(entries)).toEqual([
+      {
+        time: '09:00-10:00',
+        labelId: ids.get('Admin'),
+        description: 'Daily standup',
+      },
+    ]),
+  )
+  expect(listedEntries()[0]).toMatchObject({
+    label: 'Admin',
+    description: 'Daily standup',
+  })
+})
+
+test('the Description list is named after its field', async () => {
+  const { user } = await renderPage(descriptionLabels, earlierEntries)
+  await screen.findByText('No entries')
+
+  await user.type(descriptionField(), 'a')
+
+  expect(screen.getByRole('listbox', { name: 'Description' })).toBeVisible()
 })

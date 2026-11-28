@@ -13,6 +13,7 @@ import { createEntryService } from '../../src/domain/entries.ts'
 import type { ClockChangeNote, Prefill } from '../../src/domain/entries.ts'
 import { createLabelService } from '../../src/domain/labels.ts'
 import type { LabelService } from '../../src/domain/labels.ts'
+import type { DescriptionSuggestion } from '../../src/domain/suggestions.ts'
 import type {
   Contract,
   Entry,
@@ -68,6 +69,8 @@ export class TimetrackerWorld extends World {
   labelSuggestions: Label[] | undefined
   /** The text last typed in Label without picking a suggestion, and the label it names, if any. */
   typedLabel: { typed: string; label: Label | undefined } | undefined
+  /** The descriptions suggested for the text last typed in Description. */
+  descriptionSuggestions: DescriptionSuggestion[] | undefined
   private hasTestLabel = false
 
   constructor(options: IWorldOptions) {
