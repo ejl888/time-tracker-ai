@@ -87,9 +87,10 @@ private.
       cd /tmp
       wget -O acme.sh.tar.gz https://github.com/acmesh-official/acme.sh/archive/refs/tags/3.1.7.tar.gz
       tar xzf acme.sh.tar.gz && cd acme.sh-3.1.7
-      ./acme.sh --install --nocron --home /usr/local/share/acme.sh --accountemail <your-email>
+      sh ./acme.sh --install --nocron --home /usr/local/share/acme.sh --accountemail <your-email>
       ```
-      It doesn't upgrade itself: it stays at this version until `acme.sh --upgrade` is run by hand.
+      `sh` runs it because DSM doesn't allow running programs from `/tmp` (`./acme.sh` gives "Permission denied"); the
+      installed copy in `/usr/local/share/acme.sh` runs directly. It doesn't upgrade itself: it stays at this version until `acme.sh --upgrade` is run by hand.
    4. **Issue the certificate.** `read -s` keeps the token out of the shell history; acme.sh stores it in its own
       root-only folder for renewals, so it is removed from the shell afterwards.
       ```sh
