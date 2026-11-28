@@ -7,6 +7,7 @@ import { periodOf } from '../domain/contracts.ts'
 import type { EntryService } from '../domain/entries.ts'
 import type { LabelService } from '../domain/labels.ts'
 import type { Contract } from '../domain/records.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 
 export interface SummaryServices {
   contracts: ContractService
@@ -80,9 +81,12 @@ export function useSummary(
   useEffect(() => {
     if (!contract || periodStart === undefined) return
     let current = true
-    void contracts.expectedFor(contract, periodStart).then((expected) => {
-      if (current) setLoadedExpected({ periodStart, expected })
-    })
+    void contracts
+      .expectedFor(contract, periodStart)
+      .then((expected) => {
+        if (current) setLoadedExpected({ periodStart, expected })
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
       // Returning to this period loads it again, as its values may have changed since.
@@ -99,9 +103,11 @@ export function useSummary(
       contracts,
       entries,
       labels,
-    }).then((totals) => {
-      if (current) setLoadedTotals({ periodStart, totals })
     })
+      .then((totals) => {
+        if (current) setLoadedTotals({ periodStart, totals })
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }

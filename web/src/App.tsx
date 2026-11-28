@@ -6,6 +6,7 @@ import { Menu } from './Menu.tsx'
 import { scrollToTop } from './scrollToTop.ts'
 import { createServices } from './services.ts'
 import { SettingsPage } from './settings/SettingsPage.tsx'
+import { StorageAlert } from './StorageAlert.tsx'
 
 type Screen = 'entries' | 'settings'
 
@@ -47,6 +48,7 @@ function App() {
 
   return (
     <main className="wrap">
+      <StorageAlert status={app.storageStatus} />
       <header className="app">
         <h1 className="brand">Timetracker</h1>
         <nav className="tabs">

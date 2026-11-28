@@ -21,6 +21,7 @@ import {
 } from '../domain/suggestions.ts'
 import { parseEndTime, parseTime } from '../domain/timeText.ts'
 import { formatMinutes } from '../domain/workedHours.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 import { Combobox } from './Combobox.tsx'
 import { Highlight } from './Highlight.tsx'
 import { cancelOnEscape } from './cancelOnEscape.ts'
@@ -211,7 +212,7 @@ export function EntryForm({
       : entryErrorMessage(error)
   }
 
-  /** Runs an action, then reports it as done or shows why it was rejected. */
+  /** Runs an action, then reports it as done or shows why it was rejected; a failed action rejects, without done. */
   async function run(action: Promise<EntryResult>) {
     const result = await action
     if (!result.ok) {
@@ -230,7 +231,7 @@ export function EntryForm({
       return
     }
     const labelId = labelChoice?.value ?? ''
-    void run(save({ ...times, labelId, description }))
+    void run(save({ ...times, labelId, description })).catch(ignoreReported)
   }
 
   function cancel() {
@@ -242,7 +243,7 @@ export function EntryForm({
   /** The first click arms Delete; the second click deletes. */
   function clickDelete() {
     if (!remove) return
-    if (deleteArmed) void run(remove())
+    if (deleteArmed) void run(remove()).catch(ignoreReported)
     else setDeleteArmed(true)
   }
 

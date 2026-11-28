@@ -8,6 +8,7 @@ import type {
 } from '../domain/entries.ts'
 import type { LabelService } from '../domain/labels.ts'
 import type { Contract, Entry, Label } from '../domain/records.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 
 /** The current contract: undefined while loading, null when there is none. */
 export function useContract(
@@ -17,9 +18,12 @@ export function useContract(
 
   useEffect(() => {
     let current = true
-    void contracts.current().then((found) => {
-      if (current) setContract(found ?? null)
-    })
+    void contracts
+      .current()
+      .then((found) => {
+        if (current) setContract(found ?? null)
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }
@@ -40,9 +44,12 @@ export function useFirstDate(
 
   useEffect(() => {
     let current = true
-    void entries.firstDate().then((found) => {
-      if (current) setFirstDate(found ?? null)
-    })
+    void entries
+      .firstDate()
+      .then((found) => {
+        if (current) setFirstDate(found ?? null)
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }
@@ -107,9 +114,11 @@ export function usePeriodEntries(
   useEffect(() => {
     if (start === undefined || end === undefined) return
     let current = true
-    void loadEntries(start, end, entries, labels).then((found) => {
-      if (current) setLoaded({ ...found, start, end, revision })
-    })
+    void loadEntries(start, end, entries, labels)
+      .then((found) => {
+        if (current) setLoaded({ ...found, start, end, revision })
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }
@@ -141,9 +150,12 @@ export function usePrefill(
 
   useEffect(() => {
     let current = true
-    void entries.prefill(Temporal.PlainDate.from(day)).then((prefill) => {
-      if (current) setLoaded({ date: day, revision, prefill })
-    })
+    void entries
+      .prefill(Temporal.PlainDate.from(day))
+      .then((prefill) => {
+        if (current) setLoaded({ date: day, revision, prefill })
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }

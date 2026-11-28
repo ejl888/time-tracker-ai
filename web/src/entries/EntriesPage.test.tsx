@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -23,6 +24,9 @@ import type {
   Label,
 } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
+import type { Repository } from '../domain/repository.ts'
+import { ReportingRepository } from '../storage/reportingRepository.ts'
+import { createStorageStatus } from '../storage/storageStatus.ts'
 import { formatEndTime, formatTime } from '../domain/timeText.ts'
 import { AddEntryRow } from './AddEntryRow.tsx'
 import { EntriesPage } from './EntriesPage.tsx'
@@ -3222,4 +3226,105 @@ test('the Description list is named after its field', async () => {
   await user.type(descriptionField(), 'a')
 
   expect(screen.getByRole('listbox', { name: 'Description' })).toBeVisible()
+})
+
+/** An error of a storage that failed, reported to a storage status the way the app's repositories do. */
+async function reportedStorageError(): Promise<unknown> {
+  const fail = () => Promise.reject(new Error('The storage failed'))
+  const failing: Repository<Label> = { all: fail, get: fail, save: fail }
+  const reporting = new ReportingRepository(
+    failing,
+    createStorageStatus(),
+    'test',
+  )
+  return reporting.all().then(
+    () => {
+      throw new Error('the failing storage did not fail')
+    },
+    (error: unknown) => error,
+  )
+}
+
+/** Makes every save of the in-memory storage fail from now on, as a full storage does. */
+async function failSaves() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'save').mockRejectedValue(error)
+}
+
+/** Lets a failed storage action finish, so a rejection it leaves unhandled is reported in this test. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+test('a failed add keeps the typed values in the add row', async () => {
+  const { user, entries } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  const save = await failSaves()
+
+  await addEntry(user, {
+    start: '09:00',
+    end: '10:30',
+    label: 'Client',
+    description: 'Review',
+  })
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  const row = addForm()
+  expect(row.getByLabelText('Start')).toHaveValue('09:00')
+  expect(row.getByLabelText('End')).toHaveValue('10:30')
+  expect(row.getByRole('combobox', { name: 'Label' })).toHaveValue('Client')
+  expect(row.getByRole('combobox', { name: 'Description' })).toHaveValue(
+    'Review',
+  )
+  expect(row.queryByRole('alert')).not.toBeInTheDocument()
+  expect(listedEntries()).toEqual([])
+  expect(await savedEntries(entries)).toEqual([])
+})
+
+test('a failed save keeps the editor open with the typed values', async () => {
+  const { user, entries } = await renderPage(workLabels, twoEntries)
+  const [first] = await findEntries(2)
+  const before = await savedEntries(entries)
+  const editor = await openEntry(user, first.item)
+  const save = await failSaves()
+
+  await user.clear(editor.getByLabelText('End'))
+  await user.type(editor.getByLabelText('End'), '11:15')
+  await user.clear(editor.getByRole('combobox', { name: 'Description' }))
+  await user.type(
+    editor.getByRole('combobox', { name: 'Description' }),
+    'Review',
+  )
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(editorShown()).toBe(true)
+  expect(editor.getByLabelText('Start')).toHaveValue('09:00')
+  expect(editor.getByLabelText('End')).toHaveValue('11:15')
+  expect(editor.getByRole('combobox', { name: 'Description' })).toHaveValue(
+    'Review',
+  )
+  expect(editor.queryByRole('alert')).not.toBeInTheDocument()
+  expect(await savedEntries(entries)).toEqual(before)
+})
+
+test('a failed delete keeps the editor open and the entry', async () => {
+  const { user, entries } = await renderPage(workLabels, twoEntries)
+  const [first] = await findEntries(2)
+  const before = await savedEntries(entries)
+  const save = await failSaves()
+
+  await deleteEntry(user, first.item)
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(editorShown()).toBe(true)
+  const editor = within(screen.getByRole('form', { name: 'Edit entry' }))
+  expect(editor.getByRole('combobox', { name: 'Description' })).toHaveValue(
+    'Email',
+  )
+  expect(listedEntries()).toHaveLength(2)
+  expect(await savedEntries(entries)).toEqual(before)
 })
