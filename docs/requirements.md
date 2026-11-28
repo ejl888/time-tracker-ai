@@ -147,8 +147,9 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Entries are added and edited inline within a day; there is no date field, the day determines the date.
 - Start time of a new entry: the end time of the previous entry that day. For the first entry of a day: the first start
   time on the same weekday a week earlier, otherwise on the most recent earlier day with entries, otherwise 09:00.
-- The end time starts equal to the start time; the app only reports "end must be after start" once the end time was
-  changed or on save.
+- The end time starts equal to the start time, but stays empty while the start is 00:00 (00:00 as an end means
+  midnight); after a prefilled start of 00:00 it stays empty until you type it. The app only reports "end must be
+  after start" once the end time was changed or on save.
 - Start and End are time pickers in steps of 15 minutes; any minute can still be typed. Midnight as an end is
   entered as 00:00 (the editor shows it so too) and shown as 24:00 in the list and messages.
 - Enter saves, Esc cancels. After saving a new entry the next empty row opens with the cursor on the end time.
