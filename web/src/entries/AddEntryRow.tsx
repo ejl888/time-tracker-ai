@@ -7,7 +7,7 @@ import type {
   RecentDescription,
 } from '../domain/entries.ts'
 import type { Label } from '../domain/records.ts'
-import { formatTime, MIDNIGHT } from '../domain/timeText.ts'
+import { formatTime, MIDNIGHT, parseTime } from '../domain/timeText.ts'
 import type { Draft, DraftFields, TimesWarning } from './EntryForm.tsx'
 import { EntryForm } from './EntryForm.tsx'
 import { formatShortDate } from './dateText.ts'
@@ -35,8 +35,8 @@ interface AddEntryRowProps {
 type RowDraft = Omit<Draft, 'endText'> & { endText: string | undefined }
 
 /**
- * The end time a row is prefilled with. A prefilled end equals the start, so 00:00 can only mean a start of 00:00;
- * an end of 00:00 would be read as midnight (a full day), so the end is left empty for you to type.
+ * The end time a row is prefilled with, or that follows a typed start. It equals the start, so 00:00 can only mean
+ * a start of 00:00; an end of 00:00 would be read as midnight (a full day), so the end is left empty for you to type.
  */
 function prefilledEnd(end: Temporal.PlainTime): string {
   return end.equals(MIDNIGHT) ? '' : formatTime(end)
@@ -74,11 +74,13 @@ function startHelpOf(
 }
 
 /**
- * The end an untouched End shows: the start as typed, like the prefill, whose end equals its start.
- * A prefilled end that is left empty stays empty.
+ * The end an untouched End shows: the start, like the prefill, whose end equals its start; empty while the start is
+ * 00:00, as for the prefill. A prefilled end that is left empty stays empty.
  */
 function followingEnd(prefill: Prefill | undefined, startText: string): string {
-  return prefill && prefilledEnd(prefill.end) !== '' ? startText : ''
+  if (!prefill || prefilledEnd(prefill.end) === '') return ''
+  const start = parseTime(startText)
+  return start ? prefilledEnd(start) : startText
 }
 
 /** Whether focus is on something outside the row, e.g. another field; not when nothing has focus. */

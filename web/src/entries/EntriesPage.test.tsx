@@ -1170,6 +1170,58 @@ test('keeps an empty prefilled End empty when Start changes', async () => {
   await expectAddTimes('08:00', '')
 })
 
+// An End that follows a Start of 00:00 would read as midnight, a full day, so
+// it stays empty, like the prefill does.
+test('leaves an untouched End empty while Start is 00:00, with no duration and no overlap warning', async () => {
+  const { user } = await renderPage(workLabels, [standup])
+  await findEntries(1)
+  await expectAddTimes('11:00', '11:00')
+
+  await fillAddForm(user, { start: '00:00' })
+
+  await expectAddTimes('00:00', '')
+  expect(addForm().getByLabelText('End')).not.toHaveAccessibleDescription(
+    /Duration/,
+  )
+  expect(addForm().queryByText(/^Overlaps with/)).not.toBeInTheDocument()
+})
+
+test('moves an untouched End along again when Start moves away from 00:00', async () => {
+  const { user } = await renderPage(workLabels, [standup])
+  await findEntries(1)
+  await expectAddTimes('11:00', '11:00')
+  await fillAddForm(user, { start: '00:00' })
+  await expectAddTimes('00:00', '')
+
+  await fillAddForm(user, { start: '08:00' })
+
+  await expectAddTimes('08:00', '08:00')
+})
+
+test('adds a full day when Start is 00:00 and End is typed as 00:00', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  await addEntry(user, { start: '00:00', end: '00:00', label: 'Client' })
+
+  const [entry] = await findEntries(1)
+  expect(entry).toMatchObject({ start: '00:00', end: '24:00' })
+})
+
+test('rejects Enter with Start 00:00 and the empty End that follows it', async () => {
+  const { user } = await renderPage(workLabels, [standup])
+  await findEntries(1)
+  await expectAddTimes('11:00', '11:00')
+  await fillAddForm(user, { start: '00:00', label: 'Admin' })
+
+  await user.type(addForm().getByLabelText('Start'), '{Enter}')
+
+  expect(await addForm().findByRole('alert')).toHaveTextContent(
+    'Enter a time as HH:MM',
+  )
+  expect(await findEntries(1)).toHaveLength(1)
+})
+
 /** Types in every field of the add row, so a reset is visible in each. */
 async function typeInEveryAddField(user: ReturnType<typeof userEvent.setup>) {
   await fillAddForm(user, {
