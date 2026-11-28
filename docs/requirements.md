@@ -175,8 +175,11 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - The timeline follows the clock times; durations stay the real ones on days the clock changes.
 - Phone: the header is a menu icon (Overview, Settings), the period with ‹ › arrows and a today button, and one row of
   totals: balance in, expected, worked, left. The totals have no explanations, except an error or that the expected
-  hours are capped. A low screen (a phone on its side) uses this layout too. Swiping left/right changes the period.
+  hours are capped. A low screen (a phone on its side) uses this layout too.
 - Going to another period scrolls to the top.
+- Swiping (US-19): on a touch screen, a quick horizontal swipe of at least 60px that doesn't start in an entry form
+  goes to the next period (swipe left) or the previous one (swipe right), as far as the arrows go. Going to another
+  period with a swipe or the arrows slides the days in, unless the system asks for reduced motion.
 - Laptop: the app title and tabs are shown, and the totals include a short explanation each.
 
 #### Contracts
