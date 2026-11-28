@@ -78,7 +78,8 @@ private.
    2. **Records at Yourhosting** for `codeable.nl`:
       - A `timetracker` → `<nas-ip>`. No AAAA record: Tailscale's IPv6 addresses (`fd7a:115c:a1e0::/48`) are not
         in the access profile.
-      - CNAME `_acme-challenge.timetracker` → `_acme-challenge.timetracker-acme.dynv6.net`.
+      - CNAME `_acme-challenge.timetracker` → `_acme-challenge.timetracker-acme.dynv6.net.`, with the dot at the
+        end: without it, Yourhosting puts `.codeable.nl` behind the target.
 
       Check once they are live: `dig +short timetracker.codeable.nl` prints `<nas-ip>`, and
       `dig +short CNAME _acme-challenge.timetracker.codeable.nl` prints the dynv6 name.
