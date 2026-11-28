@@ -198,7 +198,7 @@ async function findAddRow(name: string) {
 async function waitForFocus(name: string, field: 'Start' | 'End') {
   await waitFor(() => {
     const form = within(day(name)).getByRole('form', { name: 'Add entry' })
-    expect(within(form).getByRole('textbox', { name: field })).toHaveFocus()
+    expect(within(form).getByLabelText(field)).toHaveFocus()
   })
 }
 
@@ -206,8 +206,8 @@ async function waitForFocus(name: string, field: 'Start' | 'End') {
 async function waitForAddTimes(name: string, start: string, end: string) {
   const row = await findAddRow(name)
   await waitFor(() => {
-    expect(row.getByRole('textbox', { name: 'Start' })).toHaveValue(start)
-    expect(row.getByRole('textbox', { name: 'End' })).toHaveValue(end)
+    expect(row.getByLabelText('Start')).toHaveValue(start)
+    expect(row.getByLabelText('End')).toHaveValue(end)
   })
 }
 
@@ -218,8 +218,8 @@ async function addEntry(user: User, name: string, start: string, end: string) {
     ['Start', start],
     ['End', end],
   ]) {
-    await user.clear(row.getByRole('textbox', { name: field }))
-    await user.type(row.getByRole('textbox', { name: field }), text)
+    await user.clear(row.getByLabelText(field))
+    await user.type(row.getByLabelText(field), text)
   }
   await user.clear(row.getByRole('combobox', { name: 'Label' }))
   await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')
@@ -708,8 +708,8 @@ test('opening a day discards what was typed in the add row', async () => {
     row.getByRole('combobox', { name: 'Description' }),
     'Not saved',
   )
-  await user.clear(row.getByRole('textbox', { name: 'End' }))
-  await user.type(row.getByRole('textbox', { name: 'End' }), '17:00')
+  await user.clear(row.getByLabelText('End'))
+  await user.type(row.getByLabelText('End'), '17:00')
 
   await open(user, TUE)
 
@@ -774,7 +774,7 @@ test('clicking in the open day keeps it open and keeps what was typed', async ()
   await waitForOpen(WED)
   expect(description).toBeInTheDocument()
   expect(description).toHaveValue('Typed')
-  expect(row.getByRole('textbox', { name: 'End' })).not.toHaveFocus()
+  expect(row.getByLabelText('End')).not.toHaveFocus()
 })
 
 test('clicking in the open day keeps an open editor', async () => {
@@ -879,8 +879,8 @@ test('changing and deleting an entry updates the line of its day and the totals'
   await waitForWorked('1:00')
 
   let editor = await openEntry(user, WED, '09:00')
-  await user.clear(editor.getByRole('textbox', { name: 'End' }))
-  await user.type(editor.getByRole('textbox', { name: 'End' }), '11:30')
+  await user.clear(editor.getByLabelText('End'))
+  await user.type(editor.getByLabelText('End'), '11:30')
   await user.click(editor.getByRole('button', { name: 'Save' }))
   expect(await within(day(WED)).findByText('2:30 worked')).toBeInTheDocument()
   await waitForWorked('2:30')

@@ -85,9 +85,7 @@ async function waitForWeek(title: string) {
   await screen.findByRole('textbox', { name: 'Expected' })
   await screen.findByRole('heading', { level: 3 })
   const row = within(await screen.findByRole('form', { name: 'Add entry' }))
-  await waitFor(() =>
-    expect(row.getByRole('textbox', { name: 'Start' })).not.toHaveValue(''),
-  )
+  await waitFor(() => expect(row.getByLabelText('Start')).not.toHaveValue(''))
   return row
 }
 
@@ -154,10 +152,10 @@ test('keeps the scroll position when an entry is added', async () => {
   const row = await waitForWeek('Week 48')
   scrollDown()
 
-  await user.clear(row.getByRole('textbox', { name: 'Start' }))
-  await user.type(row.getByRole('textbox', { name: 'Start' }), '09:00')
-  await user.clear(row.getByRole('textbox', { name: 'End' }))
-  await user.type(row.getByRole('textbox', { name: 'End' }), '10:00')
+  await user.clear(row.getByLabelText('Start'))
+  await user.type(row.getByLabelText('Start'), '09:00')
+  await user.clear(row.getByLabelText('End'))
+  await user.type(row.getByLabelText('End'), '10:00')
   await user.clear(row.getByRole('combobox', { name: 'Label' }))
   await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')
   await user.click(row.getByRole('button', { name: 'Add' }))

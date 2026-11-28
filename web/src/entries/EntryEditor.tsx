@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { EntryChanges, RecentDescription } from '../domain/entries.ts'
 import { dateOf, endTimeOf, startTimeOf } from '../domain/entries.ts'
 import type { Entry, Label } from '../domain/records.ts'
-import { formatEndTime, formatTime } from '../domain/timeText.ts'
+import { formatTime } from '../domain/timeText.ts'
 import type {
   Draft,
   EntryResult,
@@ -29,11 +29,14 @@ interface EntryEditorProps {
   onCancel: () => void
 }
 
-/** The fields of the entry; Label shows the name of its label, or of its own choice when that is deleted or unknown. */
+/**
+ * The fields of the entry; Label shows the name of its label, or of its own choice when that is deleted or unknown.
+ * End shows midnight as 00:00, as a time field can't show 24:00; saving 00:00 keeps the entry ending at midnight.
+ */
 function draftOf(entry: Entry, label: Label | undefined): Draft {
   return {
     startText: formatTime(startTimeOf(entry)),
-    endText: formatEndTime(endTimeOf(entry)),
+    endText: formatTime(endTimeOf(entry)),
     labelText: ownLabelOf(entry, label)?.name ?? label?.name ?? '',
     description: entry.description,
   }

@@ -115,8 +115,8 @@ async function addEntry(user: User, name: string, start: string, end: string) {
     ['Start', start],
     ['End', end],
   ]) {
-    await user.clear(row.getByRole('textbox', { name: field }))
-    await user.type(row.getByRole('textbox', { name: field }), text)
+    await user.clear(row.getByLabelText(field))
+    await user.type(row.getByLabelText(field), text)
   }
   await user.clear(row.getByRole('combobox', { name: 'Label' }))
   await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')

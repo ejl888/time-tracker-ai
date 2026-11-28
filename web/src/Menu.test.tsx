@@ -317,12 +317,12 @@ test('focus stays on the menu icon when an arrow becomes disabled', async () => 
   // Adding an entry loads the first date again.
   reloading = true
   const row = within(await screen.findByRole('form', { name: 'Add entry' }))
-  const start = row.getByRole('textbox', { name: 'Start' })
+  const start = row.getByLabelText('Start')
   await waitFor(() => expect(start).not.toHaveValue(''))
   await user.clear(start)
   await user.type(start, '09:00')
-  await user.clear(row.getByRole('textbox', { name: 'End' }))
-  await user.type(row.getByRole('textbox', { name: 'End' }), '10:00')
+  await user.clear(row.getByLabelText('End'))
+  await user.type(row.getByLabelText('End'), '10:00')
   await user.clear(row.getByRole('combobox', { name: 'Label' }))
   await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')
   await user.click(row.getByRole('button', { name: 'Add' }))
