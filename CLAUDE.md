@@ -94,7 +94,8 @@ git rebase --exec '[ ! -f web/package.json ] || (cd web && npm ci && npm run che
 ```
 
 CI (GitHub Actions, `.github/workflows/check.yml`) runs `npm ci` and `npm run check` on every pull request and push to
-`main`.
+`main`, then builds and smoke tests the image; a push to `main` publishes it to GHCR. Deploying to the NAS and building
+the image locally: [docs/deploy.md](docs/deploy.md).
 
 ## Design rules (keep sync possible)
 
