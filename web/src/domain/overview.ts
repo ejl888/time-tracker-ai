@@ -82,3 +82,18 @@ export function canGoForward(
 ): boolean {
   return Temporal.PlainDate.compare(period.end, today) < 0
 }
+
+/** The period before (`step` -1) or after (1) this one, or undefined when there is none to go to. */
+export function adjacentPeriod(
+  period: Period,
+  cycle: BillingCycle,
+  first: Period | undefined,
+  today: Temporal.PlainDate,
+  step: -1 | 1,
+): Period | undefined {
+  const can =
+    step < 0
+      ? first !== undefined && canGoBack(period, first)
+      : canGoForward(period, today)
+  return can ? shiftPeriod(period, cycle, step) : undefined
+}

@@ -765,3 +765,82 @@ test('expected hours can be entered for an earlier week', async () => {
   await week46()
   expect(await field()).toHaveValue('30:00')
 })
+
+// Sliding the days in (US-19)
+
+/** The list of the days of the period. */
+function dayList() {
+  const found = document.querySelector<HTMLElement>('.day-list')
+  if (!found) throw new Error('there is no day list')
+  return found
+}
+
+test('the days slide in from the left after Previous and from the right after Next', async () => {
+  const { user } = await renderPage({ contract: weekly })
+  await week47()
+  expect(dayList()).not.toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+
+  await click(user, 'Previous week')
+  await week46()
+  expect(dayList()).toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+
+  await click(user, 'Next week')
+  await week47()
+  expect(dayList()).toHaveClass('slide-next')
+  expect(dayList()).not.toHaveClass('slide-prev')
+})
+
+test('the days slide in a month too', async () => {
+  const { user } = await renderPage({ contract: monthly })
+  await waitForPeriod(
+    'November 2026',
+    'Monthly billing period',
+    'Wednesday 18 November 2026',
+  )
+
+  await click(user, 'Previous month')
+  await waitForPeriod(
+    'October 2026',
+    'Monthly billing period',
+    'Friday 30 October 2026',
+  )
+  expect(dayList()).toHaveClass('slide-prev')
+})
+
+test('"Go to today" does not slide the days in', async () => {
+  const { user } = await renderPage({ contract: weekly })
+  await week47()
+  await click(user, 'Previous week')
+  await week46()
+  await click(user, 'Previous week')
+  await week45()
+
+  await click(user, 'Go to today')
+
+  await week47()
+  expect(dayList()).not.toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+})
+
+test('the list is replaced when going to another period, but not when opening another day', async () => {
+  const { user } = await renderPage({ contract: weekly })
+  await week47()
+  const current = dayList()
+
+  await openDay(user, 'Monday 16 November')
+  expect(dayList()).toBe(current)
+
+  await click(user, 'Previous week')
+  await week46()
+  const previous = dayList()
+  expect(previous).not.toBe(current)
+
+  await openDay(user, 'Tuesday 10 November')
+  expect(dayList()).toBe(previous)
+
+  await click(user, 'Next week')
+  await week47()
+  expect(dayList()).not.toBe(previous)
+})
