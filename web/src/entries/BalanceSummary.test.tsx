@@ -184,8 +184,8 @@ async function addEntry(
     ['Start', start],
     ['End', end],
   ]) {
-    await user.clear(form.getByRole('textbox', { name }))
-    await user.type(form.getByRole('textbox', { name }), text)
+    await user.clear(form.getByLabelText(name))
+    await user.type(form.getByLabelText(name), text)
   }
   await user.clear(form.getByRole('combobox', { name: 'Label' }))
   await user.type(form.getByRole('combobox', { name: 'Label' }), label)
@@ -204,8 +204,8 @@ async function openEntry(user: User, start: string) {
 /** Changes the end of the entry that starts at this time on the shown day. */
 async function changeEnd(user: User, start: string, end: string) {
   const form = await openEntry(user, start)
-  await user.clear(form.getByRole('textbox', { name: 'End' }))
-  await user.type(form.getByRole('textbox', { name: 'End' }), end)
+  await user.clear(form.getByLabelText('End'))
+  await user.type(form.getByLabelText('End'), end)
   await user.click(form.getByRole('button', { name: 'Save' }))
   await screen.findByRole('button', { name: new RegExp(`^${start}–${end}`) })
 }

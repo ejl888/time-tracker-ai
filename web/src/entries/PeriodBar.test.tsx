@@ -173,9 +173,7 @@ async function click(user: User, name: string) {
 /** The add row of the open day, once its prefill is shown. */
 async function findAddRow() {
   const row = within(await screen.findByRole('form', { name: 'Add entry' }))
-  await waitFor(() =>
-    expect(row.getByRole('textbox', { name: 'Start' })).not.toHaveValue(''),
-  )
+  await waitFor(() => expect(row.getByLabelText('Start')).not.toHaveValue(''))
   return row
 }
 
@@ -191,10 +189,10 @@ async function openDay(user: User, name: string) {
 /** Adds an entry from 09:00 to 10:00 to the open day. */
 async function addEntry(user: User) {
   const row = await findAddRow()
-  await user.clear(row.getByRole('textbox', { name: 'Start' }))
-  await user.type(row.getByRole('textbox', { name: 'Start' }), '09:00')
-  await user.clear(row.getByRole('textbox', { name: 'End' }))
-  await user.type(row.getByRole('textbox', { name: 'End' }), '10:00')
+  await user.clear(row.getByLabelText('Start'))
+  await user.type(row.getByLabelText('Start'), '09:00')
+  await user.clear(row.getByLabelText('End'))
+  await user.type(row.getByLabelText('End'), '10:00')
   await user.clear(row.getByRole('combobox', { name: 'Label' }))
   await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')
   await user.click(row.getByRole('button', { name: 'Add' }))

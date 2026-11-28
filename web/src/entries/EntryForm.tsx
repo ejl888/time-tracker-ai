@@ -160,7 +160,8 @@ interface EntryFormProps {
 
 /**
  * The fields and actions of an entry: Start, End, Description and Label, each with its label above, as in the
- * prototype's editor. Submit or Enter saves; Cancel or Esc cancels; Delete, when given, takes two clicks.
+ * prototype's editor. Start and End are time pickers in steps of 15 minutes; an incomplete time is not valid.
+ * Submit or Enter saves; Cancel or Esc cancels; Delete, when given, takes two clicks.
  * Label suggests the labels that contain the typed letters; a typed name counts as that label, ignoring case.
  * Description suggests earlier descriptions that contain the typed letters, each with its label; picking one also
  * picks that label, unless it is deleted.
@@ -259,6 +260,8 @@ export function EntryForm({
           <label htmlFor={`${id}-start`}>Start</label>
           <input
             id={`${id}-start`}
+            type="time"
+            step={900}
             className="num"
             ref={startRef}
             aria-describedby={`${id}-start-help`}
@@ -273,6 +276,8 @@ export function EntryForm({
           <label htmlFor={`${id}-end`}>End</label>
           <input
             id={`${id}-end`}
+            type="time"
+            step={900}
             className="num"
             ref={endRef}
             aria-describedby={`${id}-end-help`}

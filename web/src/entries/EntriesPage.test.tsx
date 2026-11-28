@@ -357,12 +357,12 @@ async function fillAddForm(
   const form = await screen.findByRole('form', { name: 'Add entry' })
   const row = within(form)
   if (start !== undefined) {
-    await user.clear(row.getByRole('textbox', { name: 'Start' }))
-    await user.type(row.getByRole('textbox', { name: 'Start' }), start)
+    await user.clear(row.getByLabelText('Start'))
+    await user.type(row.getByLabelText('Start'), start)
   }
   if (end !== undefined) {
-    await user.clear(row.getByRole('textbox', { name: 'End' }))
-    await user.type(row.getByRole('textbox', { name: 'End' }), end)
+    await user.clear(row.getByLabelText('End'))
+    await user.type(row.getByLabelText('End'), end)
   }
   if (label !== undefined) {
     // Clears Label and types the label's name; an empty label only clears it.
@@ -420,8 +420,8 @@ test('adds an entry in time order, updates the worked hours and prefills the add
         screen.getByRole('form', { name: 'Add entry' }),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
-  expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveValue('16:00')
-  expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('16:00')
+  expect(addForm().getByLabelText('Start')).toHaveValue('16:00')
+  expect(addForm().getByLabelText('End')).toHaveValue('16:00')
   expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
   expect(addForm().getByRole('combobox', { name: 'Description' })).toHaveValue(
     '',
@@ -453,7 +453,7 @@ test('adds an entry when Enter is pressed in a field', async () => {
   })
 })
 
-test('rejects a time that is not HH:MM and keeps the typed text', async () => {
+test('rejects an incomplete time', async () => {
   const { user } = await renderPage(workLabels)
   await screen.findByText('No entries')
 
@@ -462,8 +462,8 @@ test('rejects a time that is not HH:MM and keeps the typed text', async () => {
   expect(await addForm().findByRole('alert')).toHaveTextContent(
     'Enter a time as HH:MM',
   )
-  expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveValue('9')
-  expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('10:00')
+  expect(addForm().getByLabelText('Start')).toHaveValue('')
+  expect(addForm().getByLabelText('End')).toHaveValue('10:00')
   expect(screen.getByText('No entries')).toBeInTheDocument()
   expect(listedEntries()).toEqual([])
 })
@@ -492,15 +492,26 @@ test('rejects an entry without a label', async () => {
   expect(listedEntries()).toEqual([])
 })
 
-test('accepts 24:00 as the end', async () => {
+test('accepts 00:00 as the end, meaning midnight', async () => {
   const { user } = await renderPage(workLabels)
   await screen.findByText('No entries')
 
-  await addEntry(user, { start: '22:00', end: '24:00', label: 'Client' })
+  await addEntry(user, { start: '22:00', end: '00:00', label: 'Client' })
 
   const [entry] = await findEntries(1)
   expect(entry).toMatchObject({ start: '22:00', end: '24:00' })
   expect(within(entry.item).getByText('2:00')).toBeInTheDocument()
+})
+
+test('Start and End in the add row are time pickers in steps of 15 minutes', async () => {
+  await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  for (const name of ['Start', 'End']) {
+    const field = addForm().getByLabelText(name)
+    expect(field).toHaveAttribute('type', 'time')
+    expect(field).toHaveAttribute('step', '900')
+  }
 })
 
 test('adds an entry to the day shown', async () => {
@@ -597,8 +608,8 @@ test("clicking a row opens the editor with that entry's values and focus on Desc
 
   const editor = await openEntry(user, first.item)
 
-  expect(editor.getByRole('textbox', { name: 'Start' })).toHaveValue('09:00')
-  expect(editor.getByRole('textbox', { name: 'End' })).toHaveValue('10:00')
+  expect(editor.getByLabelText('Start')).toHaveValue('09:00')
+  expect(editor.getByLabelText('End')).toHaveValue('10:00')
   expect(editor.getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
     'Client',
   )
@@ -622,20 +633,51 @@ test("clicking a row opens the editor with that entry's values and focus on Desc
   })
 })
 
+test('Start and End in the editor are time pickers in steps of 15 minutes', async () => {
+  const { user } = await renderPage(workLabels, twoEntries)
+  const [first] = await findEntries(2)
+
+  const editor = await openEntry(user, first.item)
+
+  for (const name of ['Start', 'End']) {
+    const field = editor.getByLabelText(name)
+    expect(field).toHaveAttribute('type', 'time')
+    expect(field).toHaveAttribute('step', '900')
+  }
+})
+
+test('the editor of an entry ending at midnight shows End as 00:00 and saving it unchanged keeps it ending at midnight', async () => {
+  const { user, entries } = await renderPage(workLabels, [
+    { date: '2026-11-18', start: '22:00', end: '00:00', label: 'Client' },
+  ])
+  const [entry] = await findEntries(1)
+  const before = await savedEntries(entries)
+  expect(before[0].time).toBe('22:00-24:00')
+
+  const editor = await openEntry(user, entry.item)
+
+  expect(editor.getByLabelText('End')).toHaveValue('00:00')
+
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(editorShown()).toBe(false))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(listedEntries()[0]).toMatchObject({ start: '22:00', end: '24:00' })
+  expect(await savedEntries(entries)).toEqual(before)
+})
+
 test('clicking another row closes the first editor and discards its changes', async () => {
   const { user, entries } = await renderPage(workLabels, twoEntries)
   const [first, second] = await findEntries(2)
   const before = await savedEntries(entries)
   const firstEditor = await openEntry(user, first.item)
-  const end = firstEditor.getByRole('textbox', { name: 'End' })
+  const end = firstEditor.getByLabelText('End')
   await user.clear(end)
   await user.type(end, '11:15')
 
   const secondEditor = await openEntry(user, second.item)
 
-  expect(secondEditor.getByRole('textbox', { name: 'Start' })).toHaveValue(
-    '15:00',
-  )
+  expect(secondEditor.getByLabelText('Start')).toHaveValue('15:00')
   expect(screen.getAllByRole('form', { name: 'Edit entry' })).toHaveLength(1)
   expect(listedEntries()[0]).toMatchObject({
     start: '09:00',
@@ -670,7 +712,7 @@ test("changes an entry's end with Enter and updates its duration and the worked 
   const [first] = await findEntries(2)
   expect(screen.getByText('1:00 worked')).toBeInTheDocument()
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '11:15{Enter}')
@@ -690,7 +732,7 @@ test("changes an entry's end with the Save button", async () => {
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '11:15')
@@ -731,7 +773,7 @@ test('Esc closes the editor and saves nothing', async () => {
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '11:15')
@@ -743,15 +785,15 @@ test('Esc closes the editor and saves nothing', async () => {
   expect(screen.getByText('1:00 worked')).toBeInTheDocument()
   expect(await savedEntries(entries)).toEqual(before)
   const reopened = await openEntry(user, first.item)
-  expect(reopened.getByRole('textbox', { name: 'End' })).toHaveValue('10:00')
+  expect(reopened.getByLabelText('End')).toHaveValue('10:00')
 })
 
-test('rejects a changed time that is not HH:MM in the editor and keeps the typed text', async () => {
+test('rejects an incomplete changed time in the editor', async () => {
   const { user, entries } = await renderPage(workLabels, twoEntries)
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '9{Enter}')
@@ -759,7 +801,7 @@ test('rejects a changed time that is not HH:MM in the editor and keeps the typed
   expect(await editor.findByRole('alert')).toHaveTextContent(
     'Enter a time as HH:MM',
   )
-  expect(editor.getByRole('textbox', { name: 'End' })).toHaveValue('9')
+  expect(editor.getByLabelText('End')).toHaveValue('')
   // The message shows only in this editor.
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(await savedEntries(entries)).toEqual(before)
@@ -770,7 +812,7 @@ test('rejects a changed end that is not after the start in the editor', async ()
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '08:30{Enter}')
@@ -778,7 +820,7 @@ test('rejects a changed end that is not after the start in the editor', async ()
   expect(await editor.findByRole('alert')).toHaveTextContent(
     "End must be after start; an entry can't run past midnight, so split it",
   )
-  expect(editor.getByRole('textbox', { name: 'End' })).toHaveValue('08:30')
+  expect(editor.getByLabelText('End')).toHaveValue('08:30')
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(await savedEntries(entries)).toEqual(before)
 })
@@ -787,7 +829,7 @@ test('a successful save closes the editor and its message', async () => {
   const { user } = await renderPage(workLabels, twoEntries)
   const [first] = await findEntries(2)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
   await user.clear(end)
   await user.type(end, '9{Enter}')
   expect(await editor.findByRole('alert')).toHaveTextContent(
@@ -825,7 +867,7 @@ test('sorts the list again when a changed start moves an entry', async () => {
   const { user } = await renderPage(workLabels, twoEntries)
   const [, second] = await findEntries(2)
   const editor = await openEntry(user, second.item)
-  const start = editor.getByRole('textbox', { name: 'Start' })
+  const start = editor.getByLabelText('Start')
 
   await user.clear(start)
   await user.type(start, '08:00{Enter}')
@@ -942,8 +984,8 @@ test('shows "(unknown label)" for an entry whose label is not stored', async () 
 /** Waits until the add row shows these texts in Start and End. */
 async function expectAddTimes(start: string, end: string) {
   await waitFor(() => {
-    expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveValue(start)
-    expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue(end)
+    expect(addForm().getByLabelText('Start')).toHaveValue(start)
+    expect(addForm().getByLabelText('End')).toHaveValue(end)
   })
 }
 
@@ -995,7 +1037,7 @@ test('opening an entry hides the empty row; closing it shows the prefill again',
   await expectAddTimes('10:30', '10:30')
 
   editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
   await user.clear(end)
   await user.type(end, '12:00{Enter}')
 
@@ -1071,7 +1113,7 @@ test('after an add the next empty row shows the next prefill with focus on End',
     '',
   )
   await waitFor(() => {
-    expect(addForm().getByRole('textbox', { name: 'End' })).toHaveFocus()
+    expect(addForm().getByLabelText('End')).toHaveFocus()
   })
 })
 
@@ -1084,7 +1126,7 @@ test('puts focus on End after an add with the Add button', async () => {
   await findEntries(1)
   await expectAddTimes('10:00', '10:00')
   await waitFor(() => {
-    expect(addForm().getByRole('textbox', { name: 'End' })).toHaveFocus()
+    expect(addForm().getByLabelText('End')).toHaveFocus()
   })
 })
 
@@ -1219,7 +1261,7 @@ test('stops moving End along with Start once End was cleared by hand', async () 
   await findEntries(1)
   await expectAddTimes('10:30', '10:30')
 
-  await user.clear(addForm().getByRole('textbox', { name: 'End' }))
+  await user.clear(addForm().getByLabelText('End'))
   await fillAddForm(user, { start: '11:00' })
 
   await expectAddTimes('11:00', '')
@@ -1305,9 +1347,9 @@ test('shows "End must be after start" in the add row as soon as End is changed t
 
   expect(addForm().getByText(endNotAfterStart)).toBeInTheDocument()
   // A message below the fields, not help text of End.
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).not.toHaveAccessibleDescription(endNotAfterStart)
+  expect(addForm().getByLabelText('End')).not.toHaveAccessibleDescription(
+    endNotAfterStart,
+  )
   expect(listedEntries()).toHaveLength(1)
 
   await fillAddForm(user, { end: '11:00' })
@@ -1361,7 +1403,7 @@ test('shows "End must be after start" in the editor as soon as End is changed to
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
   expect(editor.queryByText(endNotAfterStart)).not.toBeInTheDocument()
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '08:30')
@@ -1380,13 +1422,13 @@ test('shows "End must be after start" in the editor as soon as Start is moved pa
   const [first] = await findEntries(2)
   const before = await savedEntries(entries)
   const editor = await openEntry(user, first.item)
-  const start = editor.getByRole('textbox', { name: 'Start' })
+  const start = editor.getByLabelText('Start')
 
   // End of an existing entry counts as changed from the start.
   await user.clear(start)
   await user.type(start, '10:30')
 
-  expect(editor.getByRole('textbox', { name: 'End' })).toHaveValue('10:00')
+  expect(editor.getByLabelText('End')).toHaveValue('10:00')
   expect(editor.getByText(endNotAfterStart)).toBeInTheDocument()
   expect(await savedEntries(entries)).toEqual(before)
 })
@@ -1397,7 +1439,7 @@ test('shows the duration as help of End in the add row once End is after Start',
   ])
   await findEntries(1)
   await expectAddTimes('10:30', '10:30')
-  const end = addForm().getByRole('textbox', { name: 'End' })
+  const end = addForm().getByLabelText('End')
   expect(end).not.toHaveAccessibleDescription(/Duration/)
 
   await fillAddForm(user, { end: '12:00' })
@@ -1409,15 +1451,15 @@ test('shows the duration as help of End in the add row once End is after Start',
   expect(end).not.toHaveAccessibleDescription(/Duration/)
 })
 
-test('shows the duration to midnight when End is 24:00', async () => {
+test('shows the duration to midnight when End is 00:00 (midnight)', async () => {
   const { user } = await renderPage(workLabels)
   await screen.findByText('No entries')
 
-  await fillAddForm(user, { start: '22:30', end: '24:00' })
+  await fillAddForm(user, { start: '22:30', end: '00:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 1:30')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 1:30',
+  )
 })
 
 test("shows the entry's duration as help of End in the editor and updates it", async () => {
@@ -1428,7 +1470,7 @@ test("shows the entry's duration as help of End in the editor and updates it", a
   const [first, , last] = await findEntries(3)
 
   let editor = await openEntry(user, first.item)
-  let end = editor.getByRole('textbox', { name: 'End' })
+  let end = editor.getByLabelText('End')
   expect(end).toHaveAccessibleDescription('Duration 1:00')
 
   await user.clear(end)
@@ -1437,7 +1479,7 @@ test("shows the entry's duration as help of End in the editor and updates it", a
   expect(end).toHaveAccessibleDescription('Duration 1:45')
 
   editor = await openEntry(user, last.item)
-  end = editor.getByRole('textbox', { name: 'End' })
+  end = editor.getByLabelText('End')
   expect(end).toHaveAccessibleDescription('Duration 2:00')
 })
 
@@ -1448,9 +1490,9 @@ test('shows "From previous entry" as help of Start when the add row starts at th
   await findEntries(1)
   await expectAddTimes('10:30', '10:30')
 
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).toHaveAccessibleDescription('From previous entry')
+  expect(addForm().getByLabelText('Start')).toHaveAccessibleDescription(
+    'From previous entry',
+  )
 })
 
 test('shows "Same as" and the date as help of Start when the add row takes the start of an earlier day', async () => {
@@ -1461,9 +1503,9 @@ test('shows "Same as" and the date as help of Start when the add row takes the s
   await screen.findByText('No entries')
   await expectAddTimes('08:15', '08:15')
 
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).toHaveAccessibleDescription('Same as Wed 11 Nov')
+  expect(addForm().getByLabelText('Start')).toHaveAccessibleDescription(
+    'Same as Wed 11 Nov',
+  )
 })
 
 test('shows "Same as" the most recent earlier day when a week ago has no entries', async () => {
@@ -1473,9 +1515,9 @@ test('shows "Same as" the most recent earlier day when a week ago has no entries
   await screen.findByText('No entries')
   await expectAddTimes('08:45', '08:45')
 
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).toHaveAccessibleDescription('Same as Tue 17 Nov')
+  expect(addForm().getByLabelText('Start')).toHaveAccessibleDescription(
+    'Same as Tue 17 Nov',
+  )
 })
 
 test('shows "Default start" as help of Start when there is nothing to take the start from', async () => {
@@ -1483,9 +1525,9 @@ test('shows "Default start" as help of Start when there is nothing to take the s
   await screen.findByText('No entries')
   await expectAddTimes('09:00', '09:00')
 
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).toHaveAccessibleDescription('Default start')
+  expect(addForm().getByLabelText('Start')).toHaveAccessibleDescription(
+    'Default start',
+  )
 })
 
 test('hides where the start comes from once Start is changed, and shows it again after Cancel', async () => {
@@ -1494,7 +1536,7 @@ test('hides where the start comes from once Start is changed, and shows it again
   ])
   await findEntries(1)
   await expectAddTimes('10:30', '10:30')
-  const start = () => addForm().getByRole('textbox', { name: 'Start' })
+  const start = () => addForm().getByLabelText('Start')
   expect(start()).toHaveAccessibleDescription('From previous entry')
 
   await fillAddForm(user, { start: '11:00' })
@@ -1511,7 +1553,7 @@ test('hides where the start comes from once Start is changed, and shows it again
 test('shows "From previous entry" in the next empty row after an add', async () => {
   const { user } = await renderPage(workLabels)
   await screen.findByText('No entries')
-  const start = () => addForm().getByRole('textbox', { name: 'Start' })
+  const start = () => addForm().getByLabelText('Start')
   expect(start()).toHaveAccessibleDescription('Default start')
 
   await addEntry(user, { start: '09:00', end: '10:00', label: 'Client' })
@@ -1525,15 +1567,15 @@ test('shows no prefill source in the editor of an existing entry', async () => {
   const { user } = await renderPage(workLabels, twoEntries)
   const [, second] = await findEntries(2)
   // The empty row shows its source until an entry is opened.
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).toHaveAccessibleDescription('From previous entry')
+  expect(addForm().getByLabelText('Start')).toHaveAccessibleDescription(
+    'From previous entry',
+  )
 
   const editor = await openEntry(user, second.item)
 
-  expect(
-    editor.getByRole('textbox', { name: 'Start' }),
-  ).not.toHaveAccessibleDescription(/previous entry|Same as|Default start/)
+  expect(editor.getByLabelText('Start')).not.toHaveAccessibleDescription(
+    /previous entry|Same as|Default start/,
+  )
   expect(editor.queryByText('From previous entry')).not.toBeInTheDocument()
   expect(editor.queryByText(/^Same as/)).not.toBeInTheDocument()
   expect(editor.queryByText('Default start')).not.toBeInTheDocument()
@@ -1627,9 +1669,9 @@ test('warns in the add row which entry the new one overlaps, and still adds it',
   ).toBeInTheDocument()
   // A warning, not an error, and not help text of a field.
   expect(addForm().queryByRole('alert')).not.toBeInTheDocument()
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).not.toHaveAccessibleDescription(/Overlaps with/)
+  expect(addForm().getByLabelText('End')).not.toHaveAccessibleDescription(
+    /Overlaps with/,
+  )
 
   await user.click(addForm().getByRole('button', { name: 'Add' }))
 
@@ -1645,9 +1687,9 @@ test('does not warn in the add row for an entry that only touches another', asyn
 
   await fillAddForm(user, { end: '12:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 1:00')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 1:00',
+  )
   expect(addForm().queryByText(/^Overlaps with/)).not.toBeInTheDocument()
 })
 
@@ -1665,7 +1707,7 @@ test('warns in the editor which entry a changed time overlaps, and still saves i
   const [first] = await findEntries(2)
   const editor = await openEntry(user, first.item)
   expect(editor.queryByText(/^Overlaps with/)).not.toBeInTheDocument()
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '10:30')
@@ -1700,7 +1742,7 @@ test('the entry being edited does not overlap itself', async () => {
   const { user } = await renderPage(workLabels, [standup])
   const [first] = await findEntries(1)
   const editor = await openEntry(user, first.item)
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
 
   await user.clear(end)
   await user.type(end, '11:30')
@@ -1776,7 +1818,7 @@ test('shows an overlapped entry ending at midnight as ending at 24:00 in the war
   await findEntries(1)
   await expectAddTimes('', '')
 
-  await fillAddForm(user, { start: '23:00', end: '24:00' })
+  await fillAddForm(user, { start: '23:00', end: '00:00' })
 
   expect(
     addForm().getByText(
@@ -1851,9 +1893,9 @@ test('shows the real duration in the editor on the night the clocks go forward',
 
   const editor = await openEntry(user, entry.item)
 
-  expect(
-    editor.getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 2:00')
+  expect(editor.getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 2:00',
+  )
 })
 
 test('shows the real duration in the editor on the night the clocks go back', async () => {
@@ -1868,9 +1910,9 @@ test('shows the real duration in the editor on the night the clocks go back', as
 
   const editor = await openEntry(user, entry.item)
 
-  expect(
-    editor.getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 4:00')
+  expect(editor.getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 4:00',
+  )
 })
 
 test('shows the real duration in the add row on the night the clocks go forward', async () => {
@@ -1879,9 +1921,9 @@ test('shows the real duration in the add row on the night the clocks go forward'
 
   await fillAddForm(user, { start: '01:00', end: '04:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 2:00')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 2:00',
+  )
 })
 
 test('shows the real duration in the add row on the night the clocks go back', async () => {
@@ -1890,9 +1932,9 @@ test('shows the real duration in the add row on the night the clocks go back', a
 
   await fillAddForm(user, { start: '01:00', end: '04:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 4:00')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 4:00',
+  )
 })
 
 /** The read-only row button of the listed entry with this description. */
@@ -2026,7 +2068,7 @@ test("puts focus on the saved entry's row after Save, also when it moved", async
   const { user } = await renderPage(workLabels, twoEntries)
   const [, second] = await findEntries(2)
   const editor = await openEntry(user, second.item)
-  const start = editor.getByRole('textbox', { name: 'Start' })
+  const start = editor.getByLabelText('Start')
   await user.clear(start)
   await user.type(start, '08:00')
 
@@ -2070,13 +2112,13 @@ test('after adding an entry that ends at 24:00 the next empty row is empty with 
   await findEntries(1)
   await expectAddTimes('10:00', '10:00')
 
-  await addEntry(user, { end: '24:00', label: 'Client' })
+  await addEntry(user, { end: '00:00', label: 'Client' })
 
   const found = await findEntries(2)
   expect(found[1]).toMatchObject({ start: '10:00', end: '24:00' })
   await expectAddTimes('', '')
   await waitFor(() => {
-    expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveFocus()
+    expect(addForm().getByLabelText('Start')).toHaveFocus()
   })
 })
 
@@ -2091,9 +2133,9 @@ test('shows "End must be after start" and no duration in the add row when the st
   await fillAddForm(user, { start: '02:30', end: '03:00' })
 
   expect(addForm().getByText(endNotAfterStart)).toBeInTheDocument()
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).not.toHaveAccessibleDescription(/Duration/)
+  expect(addForm().getByLabelText('End')).not.toHaveAccessibleDescription(
+    /Duration/,
+  )
 })
 
 test('rejects adding an entry whose start moves past its end as the clocks go forward', async () => {
@@ -2115,7 +2157,7 @@ test('rejects adding with Enter an entry whose start moves past its end as the c
   await screen.findByText('No entries')
 
   await fillAddForm(user, { start: '02:30', end: '03:00', label: 'Client' })
-  await user.type(addForm().getByRole('textbox', { name: 'End' }), '{Enter}')
+  await user.type(addForm().getByLabelText('End'), '{Enter}')
 
   expect(await addForm().findByRole('alert')).toHaveTextContent(
     endNotAfterStart,
@@ -2131,8 +2173,8 @@ test('shows "End must be after start" and rejects the save in the editor when th
   ])
   const [entry] = await findEntries(1)
   const editor = await openEntry(user, entry.item)
-  const start = editor.getByRole('textbox', { name: 'Start' })
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const start = editor.getByLabelText('Start')
+  const end = editor.getByLabelText('End')
 
   await user.clear(start)
   await user.type(start, '02:30')
@@ -2176,9 +2218,9 @@ test("warns in the add row that a start doesn't exist as the clocks go forward",
   ).toBeInTheDocument()
   // A warning, not an error, and not help text of a field.
   expect(addForm().queryByRole('alert')).not.toBeInTheDocument()
-  expect(
-    addForm().getByRole('textbox', { name: 'Start' }),
-  ).not.toHaveAccessibleDescription(clockChangeWarning)
+  expect(addForm().getByLabelText('Start')).not.toHaveAccessibleDescription(
+    clockChangeWarning,
+  )
 })
 
 test('warns in the add row that a start occurs twice as the clocks go back', async () => {
@@ -2235,7 +2277,7 @@ test("warns in the editor that a changed start doesn't exist as the clocks go fo
   const [entry] = await findEntries(1)
   const editor = await openEntry(user, entry.item)
   expect(editor.queryByText(clockChangeWarning)).not.toBeInTheDocument()
-  const start = editor.getByRole('textbox', { name: 'Start' })
+  const start = editor.getByLabelText('Start')
 
   await user.clear(start)
   await user.type(start, '02:30')
@@ -2265,9 +2307,9 @@ test('shows no clock-change warning for 02:30 on a normal day', async () => {
 
   await fillAddForm(user, { start: '02:30', end: '04:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 1:30')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 1:30',
+  )
   expect(addForm().queryByText(clockChangeWarning)).not.toBeInTheDocument()
 })
 
@@ -2277,9 +2319,9 @@ test('shows no clock-change warning for normal times on a clock-change day', asy
 
   await fillAddForm(user, { start: '01:00', end: '04:00' })
 
-  expect(
-    addForm().getByRole('textbox', { name: 'End' }),
-  ).toHaveAccessibleDescription('Duration 2:00')
+  expect(addForm().getByLabelText('End')).toHaveAccessibleDescription(
+    'Duration 2:00',
+  )
   expect(addForm().queryByText(clockChangeWarning)).not.toBeInTheDocument()
 })
 
@@ -2530,7 +2572,7 @@ test('Esc in Label closes only the list; a second Esc resets the add row', async
 
   expectListClosed(label)
   expect(label).toHaveValue('cl')
-  expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('12:00')
+  expect(addForm().getByLabelText('End')).toHaveValue('12:00')
 
   await user.keyboard('{Escape}')
 
@@ -2579,7 +2621,7 @@ test('leaving Label closes the list', async () => {
   await user.click(label)
   expect(label).toHaveAttribute('aria-expanded', 'true')
 
-  await user.click(addForm().getByRole('textbox', { name: 'Start' }))
+  await user.click(addForm().getByLabelText('Start'))
 
   expectListClosed(label)
 })
@@ -2683,7 +2725,7 @@ test('the editor shows "(unknown label)" for a label that is not stored and keep
   const [entry] = await findEntries(1)
   const editor = await openEntry(user, entry.item)
   expect(labelField(editor)).toHaveValue('(unknown label)')
-  const end = editor.getByRole('textbox', { name: 'End' })
+  const end = editor.getByLabelText('End')
   await user.clear(end)
   await user.type(end, '10:30')
 
@@ -3037,8 +3079,8 @@ test('a description whose last label is deleted has no chip, and picking it leav
 test('Esc in Description closes only the list; a second Esc resets the add row', async () => {
   const { user } = await renderPage(descriptionLabels, earlierEntries)
   await screen.findByText('No entries')
-  const start = addForm().getByRole('textbox', { name: 'Start' })
-  const end = addForm().getByRole('textbox', { name: 'End' })
+  const start = addForm().getByLabelText('Start')
+  const end = addForm().getByLabelText('End')
   const prefill = [
     (start as HTMLInputElement).value,
     (end as HTMLInputElement).value,
