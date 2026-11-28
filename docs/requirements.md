@@ -223,4 +223,6 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 ## 9. Open questions
 
 1. **4-week blocks:** on which date does the first block start? Is it set per contract?
-2. **Sync without login:** syncing laptop and phone needs the backend (phase 2) and some way to identify you. Decide in phase 2.
+2. ~~**Sync without login:** syncing laptop and phone needs the backend (phase 2) and some way to identify you.~~
+   Decided: the app is reachable over Tailscale only and has one user, so no login or identification is needed
+   (roadmap decisions 17, 19–21).
