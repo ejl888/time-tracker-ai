@@ -64,6 +64,10 @@ export class TimetrackerWorld extends World {
   clockChangeNotes: ClockChangeNote[] | undefined
   /** The overview, once it is opened. */
   overview: OpenOverview | undefined
+  /** The labels suggested for the letters last typed in Label. */
+  labelSuggestions: Label[] | undefined
+  /** The text last typed in Label without picking a suggestion, and the label it names, if any. */
+  typedLabel: { typed: string; label: Label | undefined } | undefined
   private hasTestLabel = false
 
   constructor(options: IWorldOptions) {

@@ -73,8 +73,12 @@ async function addEntry(label: string, description: string) {
   await user.type(row.getByRole('textbox', { name: 'Start' }), '00:10')
   await user.clear(row.getByRole('textbox', { name: 'End' }))
   await user.type(row.getByRole('textbox', { name: 'End' }), '00:20')
-  await row.findByRole('option', { name: label })
-  await user.selectOptions(row.getByRole('combobox', { name: 'Label' }), label)
+  const labelField = row.getByRole('combobox', { name: 'Label' })
+  // The list opens on focus; waits until it suggests the label, so the labels are loaded.
+  await user.click(labelField)
+  await row.findByRole('option', { name: new RegExp(`^${label}`) })
+  await user.clear(labelField)
+  await user.type(labelField, label)
   await user.type(
     row.getByRole('textbox', { name: 'Description' }),
     description,

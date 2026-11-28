@@ -209,9 +209,7 @@
   color: var(--muted);
   font-weight: 500;
 }
-/* The prototype's Label is a text field with autocomplete; here it is a dropdown, styled the same. */
-.edit-grid input,
-.edit-grid select {
+.edit-grid input {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 6px 8px;
@@ -221,6 +219,44 @@
 }
 .edit-grid .field .help {
   min-height: 18px;
+}
+
+/* Autocomplete: the suggestions of a combobox, below its field (.field is positioned). */
+.ac-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.ac-list[hidden] {
+  display: none;
+}
+.ac-list li {
+  padding: 7px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.ac-list li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+.ac-list mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* Save, Cancel and Delete (sized by .btn.small), then the keyboard hint at the far end. */

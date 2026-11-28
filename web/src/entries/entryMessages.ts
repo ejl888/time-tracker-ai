@@ -22,6 +22,11 @@ export function entryErrorMessage(error: EntryError): string {
   }
 }
 
+/** Shown on save when the text in Label is no label. */
+export function unknownLabelMessage(typed: string): string {
+  return `There is no label “${typed}”. Pick one from the list or add it in Settings.`
+}
+
 /** The times of an entry in its own time zone, e.g. "09:00–10:30"; midnight as an end is 24:00. */
 export function timeRangeText(entry: Entry): string {
   return `${formatTime(startTimeOf(entry))}–${formatEndTime(endTimeOf(entry))}`

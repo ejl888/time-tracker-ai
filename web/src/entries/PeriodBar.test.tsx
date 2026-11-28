@@ -188,10 +188,8 @@ async function addEntry(user: User) {
   await user.type(row.getByRole('textbox', { name: 'Start' }), '09:00')
   await user.clear(row.getByRole('textbox', { name: 'End' }))
   await user.type(row.getByRole('textbox', { name: 'End' }), '10:00')
-  await user.selectOptions(
-    row.getByRole('combobox', { name: 'Label' }),
-    row.getByRole('option', { name: 'Client' }),
-  )
+  await user.clear(row.getByRole('combobox', { name: 'Label' }))
+  await user.type(row.getByRole('combobox', { name: 'Label' }), 'Client')
   await user.click(row.getByRole('button', { name: 'Add' }))
   await screen.findByRole('button', { name: /^09:00–10:00/ })
 }
