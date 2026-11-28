@@ -207,6 +207,27 @@ header.app {
   border: 1px solid var(--bad);
   background: var(--surface);
 }
+/* Not in the prototype: the app-wide storage message, with its close button at the end of the line. */
+.storage-alert {
+  position: relative;
+}
+.storage-alert .msg {
+  padding-right: 40px;
+}
+.storage-alert .close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--bad);
+  font-size: 18px;
+  line-height: 1;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * {
