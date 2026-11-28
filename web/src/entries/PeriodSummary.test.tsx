@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Temporal } from 'temporal-polyfill'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { fixedClock } from '../domain/clock.ts'
 import {
   type ContractFields,
@@ -16,6 +16,9 @@ import type {
   Label,
 } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
+import type { Repository } from '../domain/repository.ts'
+import { ReportingRepository } from '../storage/reportingRepository.ts'
+import { createStorageStatus } from '../storage/storageStatus.ts'
 import { EntriesPage } from './EntriesPage.tsx'
 
 // The summary bar above the day on the Entries page (US-05, US-06): the
@@ -578,4 +581,53 @@ test('uses the normal keyboard for Expected', async () => {
 
   const field = await findExpected()
   expect([null, 'text']).toContain(field.getAttribute('inputmode'))
+})
+
+/** An error of a storage that failed, reported to a storage status the way the app's repositories do. */
+async function reportedStorageError(): Promise<unknown> {
+  const fail = () => Promise.reject(new Error('The storage failed'))
+  const failing: Repository<Label> = { all: fail, get: fail, save: fail }
+  const reporting = new ReportingRepository(
+    failing,
+    createStorageStatus(),
+    'test',
+  )
+  return reporting.all().then(
+    () => {
+      throw new Error('the failing storage did not fail')
+    },
+    (error: unknown) => error,
+  )
+}
+
+/** Makes every save of the in-memory storage fail from now on, as a full storage does. */
+async function failSaves() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'save').mockRejectedValue(error)
+}
+
+/** Lets a failed storage action finish, so a rejection it leaves unhandled is reported in this test. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+test('a failed save of Expected keeps the typed text in the field', async () => {
+  const { user, contracts, contract } = await renderPage({ contract: weekly })
+  const field = await findExpected()
+  const save = await failSaves()
+
+  await user.type(field, '30')
+  await user.tab()
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(field).toHaveValue('30')
+  expect(field).not.toHaveAttribute('aria-invalid')
+  const summary = await findSummary()
+  expect(summary.queryByRole('alert')).not.toBeInTheDocument()
+  expect(await contracts.expectedFor(contract!, '2026-11-23')).toBeUndefined()
 })

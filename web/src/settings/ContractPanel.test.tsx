@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Temporal } from 'temporal-polyfill'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { fixedClock } from '../domain/clock.ts'
 import {
   type ContractFields,
@@ -9,6 +9,9 @@ import {
 } from '../domain/contracts.ts'
 import type { Contract, ExpectedHours } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
+import type { Repository } from '../domain/repository.ts'
+import { ReportingRepository } from '../storage/reportingRepository.ts'
+import { createStorageStatus } from '../storage/storageStatus.ts'
 import { ContractPanel } from './ContractPanel.tsx'
 
 const timeZone = 'Europe/Amsterdam'
@@ -507,3 +510,95 @@ test.each([
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   },
 )
+
+/** An error of a storage that failed, reported to a storage status the way the app's repositories do. */
+async function reportedStorageError(): Promise<unknown> {
+  const fail = () => Promise.reject(new Error('The storage failed'))
+  const failing: Repository<Contract> = { all: fail, get: fail, save: fail }
+  const reporting = new ReportingRepository(
+    failing,
+    createStorageStatus(),
+    'test',
+  )
+  return reporting.all().then(
+    () => {
+      throw new Error('the failing storage did not fail')
+    },
+    (error: unknown) => error,
+  )
+}
+
+/** Makes every save of the in-memory storage fail from now on, as a full storage does. */
+async function failSaves() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'save').mockRejectedValue(error)
+}
+
+/** Makes every read of the in-memory storage fail from now on, as a blocked storage does. */
+async function failReads() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'all').mockRejectedValue(error)
+}
+
+/** Lets a failed storage action finish, so a rejection it leaves unhandled is reported in this test. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+test('a failed load keeps showing no contract fields', async () => {
+  const all = await failReads()
+
+  await renderPanel()
+  await waitFor(() => expect(all).toHaveBeenCalled())
+  await settle()
+
+  expect(
+    screen.queryByRole('button', { name: 'Save contract' }),
+  ).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+})
+
+test('a failed save keeps the typed values and does not say it is saved', async () => {
+  const { user, contracts } = await renderPanel()
+  await screen.findByDisplayValue('36:00')
+  const save = await failSaves()
+
+  await user.click(cycleButton('Month'))
+  await replace(user, limitField('month'), '140')
+  await replace(user, startField(), '2026-11-01')
+  await replace(user, balanceField(), '5')
+  await user.click(saveButton())
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(cycleButton('Month')).toHaveAttribute('aria-pressed', 'true')
+  expect(limitField('month')).toHaveValue('140')
+  expect(startField()).toHaveValue('2026-11-01')
+  expect(balanceField()).toHaveValue('5')
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(await contracts.current()).toBeUndefined()
+})
+
+test('a save counts as done when reading the lock afterwards fails', async () => {
+  const { user, contracts } = await renderPanel(savedContract)
+  await screen.findByDisplayValue('32:00')
+  const error = await reportedStorageError()
+  const isLocked = vi.spyOn(contracts, 'isLocked').mockRejectedValue(error)
+
+  await replace(user, limitField(), '36')
+  await user.click(saveButton())
+  await waitFor(() => expect(isLocked).toHaveBeenCalled())
+  await settle()
+
+  expect(screen.getByRole('status')).toHaveTextContent('Contract saved')
+  expect(limitField()).toHaveValue('36:00')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(await contracts.current()).toEqual(
+    expect.objectContaining({ billableLimit: 36 * 60 }),
+  )
+})

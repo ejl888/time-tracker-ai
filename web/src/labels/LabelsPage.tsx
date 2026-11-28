@@ -4,6 +4,7 @@ import type { LabelError, LabelService, ListedLabel } from '../domain/labels.ts'
 import { normalizeName } from '../domain/labels.ts'
 import type { Label } from '../domain/records.ts'
 import type { Result } from '../domain/result.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 import { LabelRow } from './LabelRow.tsx'
 import './labels.css'
 
@@ -29,20 +30,28 @@ export function LabelsPage({ labels }: { labels: LabelService }) {
 
   useEffect(() => {
     let current = true
-    void labels.listWithUsage().then((loaded) => {
-      if (current) setList(loaded)
-    })
+    void labels
+      .listWithUsage()
+      .then((loaded) => {
+        if (current) setList(loaded)
+      })
+      .catch(ignoreReported)
     return () => {
       current = false
     }
   }, [labels])
 
-  /** Waits for an action and reloads the list when it succeeds. */
+  /**
+   * Waits for an action and, when it succeeds, reloads the list in the background: the action counts as done
+   * even if that reload fails.
+   */
   async function apply(
     action: Promise<Result<Label, LabelError>>,
   ): Promise<Result<Label, LabelError>> {
     const result = await action
-    if (result.ok) setList(await labels.listWithUsage())
+    if (result.ok) {
+      void labels.listWithUsage().then(setList).catch(ignoreReported)
+    }
     return result
   }
 
@@ -79,7 +88,11 @@ export function LabelsPage({ labels }: { labels: LabelService }) {
           ))}
         </ul>
       )}
-      <form className="add-label" aria-label="Add label" onSubmit={add}>
+      <form
+        className="add-label"
+        aria-label="Add label"
+        onSubmit={(event) => void add(event).catch(ignoreReported)}
+      >
         <label className="name-field">
           Name
           <input

@@ -1,12 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Temporal } from 'temporal-polyfill'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fixedClock } from '../domain/clock.ts'
 import { createEntryService } from '../domain/entries.ts'
 import { createLabelService } from '../domain/labels.ts'
-import type { Entry, Label } from '../domain/records.ts'
+import type { BaseRecord, Entry, Label } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
+import type { Repository } from '../domain/repository.ts'
+import { ReportingRepository } from '../storage/reportingRepository.ts'
+import { createStorageStatus } from '../storage/storageStatus.ts'
 import { LabelsPage } from './LabelsPage.tsx'
 
 const clock = fixedClock(Temporal.Instant.from('2026-11-21T09:00:00Z'))
@@ -418,4 +421,188 @@ test('deletes a used label after confirmation', async () => {
 
   await waitFor(() => expect(listedLabels()).toEqual([]))
   expect(await savedLabels(labels)).toEqual([])
+})
+
+/** An error of a storage that failed, reported to a storage status the way the app's repositories do. */
+async function reportedStorageError(): Promise<unknown> {
+  const fail = () => Promise.reject(new Error('The storage failed'))
+  const failing: Repository<Label> = { all: fail, get: fail, save: fail }
+  const reporting = new ReportingRepository(
+    failing,
+    createStorageStatus(),
+    'test',
+  )
+  return reporting.all().then(
+    () => {
+      throw new Error('the failing storage did not fail')
+    },
+    (error: unknown) => error,
+  )
+}
+
+/** Makes every save of the in-memory storage fail from now on, as a full storage does. */
+async function failSaves() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'save').mockRejectedValue(error)
+}
+
+/** Makes every read of the in-memory storage fail from now on, as a blocked storage does. */
+async function failReads() {
+  const error = await reportedStorageError()
+  return vi.spyOn(InMemoryRepository.prototype, 'all').mockRejectedValue(error)
+}
+
+/** Lets a failed storage action finish, so a rejection it leaves unhandled is reported in this test. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+test('a failed load of the labels keeps the page without a list', async () => {
+  const all = await failReads()
+
+  await renderPage()
+  await waitFor(() => expect(all).toHaveBeenCalled())
+  await settle()
+
+  expect(screen.queryByRole('list')).not.toBeInTheDocument()
+  expect(screen.getByRole('form', { name: 'Add label' })).toBeInTheDocument()
+})
+
+test('a failed add keeps the typed name and billable setting', async () => {
+  const { user, labels, nameField, billableBox, addButton } = await renderPage()
+  const save = await failSaves()
+
+  await user.type(nameField, 'Lunch')
+  await user.click(billableBox)
+  await user.click(addButton)
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(nameField).toHaveValue('Lunch')
+  expect(billableBox).not.toBeChecked()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(listedLabels()).toEqual([])
+  expect(await savedLabels(labels)).toEqual([])
+})
+
+test('a failed rename keeps the typed name in the field', async () => {
+  const { user, labels } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  const item = await findItem('Support')
+  const field = within(item).getByRole('textbox', { name: 'Label name' })
+  const save = await failSaves()
+
+  await user.clear(field)
+  await user.type(field, 'Helpdesk')
+  await user.tab()
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(field).toHaveValue('Helpdesk')
+  expect(within(item).queryByRole('alert')).not.toBeInTheDocument()
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Support', billable: true },
+  ])
+})
+
+test('a failed change of billable keeps the stored setting', async () => {
+  const { user, labels } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  const item = await findItem('Support')
+  const box = within(item).getByRole('checkbox', { name: 'Billable' })
+  const save = await failSaves()
+
+  await user.click(box)
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(box).toBeChecked()
+  expect(within(item).queryByRole('alert')).not.toBeInTheDocument()
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Support', billable: true },
+  ])
+})
+
+test('a failed delete keeps the label', async () => {
+  const { user, labels } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  await findItem('Support')
+  const save = await failSaves()
+
+  await deleteLabel(user, 'Support', true)
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  await settle()
+
+  expect(listedLabels()).toEqual([{ name: 'Support', billable: true }])
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Support', billable: true },
+  ])
+})
+
+/**
+ * Lets the next save of the in-memory storage succeed and makes every read after it fail,
+ * as a storage that breaks right after a write does. Returns the spy on reads.
+ */
+async function failReadsAfterNextSave() {
+  const error = await reportedStorageError()
+  const save = InMemoryRepository.prototype.save
+  const all = InMemoryRepository.prototype.all
+  let saved = false
+  vi.spyOn(InMemoryRepository.prototype, 'save').mockImplementation(
+    async function (this: InMemoryRepository<BaseRecord>, record: BaseRecord) {
+      await save.call(this, record)
+      saved = true
+    },
+  )
+  return vi
+    .spyOn(InMemoryRepository.prototype, 'all')
+    .mockImplementation(function (this: InMemoryRepository<BaseRecord>) {
+      return saved ? Promise.reject(error) : all.call(this)
+    })
+}
+
+test('an add that is saved counts as done when reloading the list fails', async () => {
+  const { user, labels, nameField, billableBox, addButton } = await renderPage()
+  const all = await failReadsAfterNextSave()
+
+  await user.type(nameField, 'Lunch')
+  await user.click(billableBox)
+  await user.click(addButton)
+  await waitFor(() => expect(all).toHaveBeenCalled())
+  await settle()
+
+  expect(nameField).toHaveValue('')
+  expect(billableBox).toBeChecked()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  all.mockRestore()
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Lunch', billable: false },
+  ])
+})
+
+test('a rename that is saved counts as done when reloading the list fails', async () => {
+  const { user, labels } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  const item = await findItem('Support')
+  const field = within(item).getByRole('textbox', { name: 'Label name' })
+  const all = await failReadsAfterNextSave()
+
+  await user.clear(field)
+  await user.type(field, '  Helpdesk  ')
+  await user.tab()
+  await waitFor(() => expect(all).toHaveBeenCalled())
+  await settle()
+
+  // As after a normal rename, the field shows the saved, trimmed name.
+  expect(field).toHaveValue('Helpdesk')
+  expect(within(item).queryByRole('alert')).not.toBeInTheDocument()
+  all.mockRestore()
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Helpdesk', billable: true },
+  ])
 })

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import type { LabelError } from '../domain/labels.ts'
 import type { Label } from '../domain/records.ts'
 import type { Result } from '../domain/result.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 
 type LabelResult = Result<Label, LabelError>
 
@@ -55,7 +56,7 @@ export function LabelRow({
 
   function confirmRemove() {
     if (window.confirm(`Delete label ${label.name}?`)) {
-      void run(remove(), label.name)
+      void run(remove(), label.name).catch(ignoreReported)
     }
   }
 
@@ -68,14 +69,18 @@ export function LabelRow({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
-        onBlur={() => void save()}
+        onBlur={() => void save().catch(ignoreReported)}
       />
       <label className="switch">
         <input
           type="checkbox"
           checked={label.billable}
           disabled={used}
-          onChange={(e) => void run(setBillable(e.target.checked), label.name)}
+          onChange={(e) =>
+            void run(setBillable(e.target.checked), label.name).catch(
+              ignoreReported,
+            )
+          }
         />
         Billable
       </label>
