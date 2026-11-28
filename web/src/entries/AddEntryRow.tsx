@@ -6,7 +6,6 @@ import { formatTime, MIDNIGHT } from '../domain/timeText.ts'
 import type { Draft, DraftFields, TimesWarning } from './EntryForm.tsx'
 import { EntryForm } from './EntryForm.tsx'
 import { formatShortDate } from './dateText.ts'
-import { choicesOf } from './labelChoices.ts'
 
 interface AddEntryRowProps {
   entries: EntryService
@@ -41,7 +40,7 @@ function untouchedDraft(prefill: Prefill | undefined): RowDraft {
   return {
     startText: prefill ? formatTime(prefill.start) : '',
     endText: undefined,
-    labelId: '',
+    labelText: '',
     description: '',
   }
 }
@@ -108,10 +107,6 @@ export function AddEntryRow({
     ...current,
     endText: current.endText ?? followingEnd(prefill, current.startText),
   }
-  const labelChoices = [
-    { value: '', name: 'Pick a label' },
-    ...choicesOf(labels),
-  ]
 
   const takeFocus = useEffectEvent(() => {
     if (typed || focusIsOutside(rowRef.current)) return
@@ -135,7 +130,7 @@ export function AddEntryRow({
         date={date}
         timeZone={timeZone}
         onChange={(changes) => setTyped({ ...typed, ...changes })}
-        labelChoices={labelChoices}
+        labels={labels}
         endTouched={current.endText !== undefined}
         startHelp={startHelpOf(prefill, current.startText)}
         warn={warn}

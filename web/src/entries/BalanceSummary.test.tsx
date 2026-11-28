@@ -187,12 +187,8 @@ async function addEntry(
     await user.clear(form.getByRole('textbox', { name }))
     await user.type(form.getByRole('textbox', { name }), text)
   }
-  await user.selectOptions(
-    form.getByRole('combobox', { name: 'Label' }),
-    within(form.getByRole('combobox', { name: 'Label' })).getByRole('option', {
-      name: label,
-    }),
-  )
+  await user.clear(form.getByRole('combobox', { name: 'Label' }))
+  await user.type(form.getByRole('combobox', { name: 'Label' }), label)
   await user.click(form.getByRole('button', { name: 'Add' }))
   await screen.findByRole('button', { name: new RegExp(`^${start}–${end}`) })
 }

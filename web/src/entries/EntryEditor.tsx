@@ -10,7 +10,6 @@ import type {
   TimesWarning,
 } from './EntryForm.tsx'
 import { EntryForm } from './EntryForm.tsx'
-import { choicesOf } from './labelChoices.ts'
 
 interface EntryEditorProps {
   entry: Entry
@@ -28,29 +27,27 @@ interface EntryEditorProps {
   onCancel: () => void
 }
 
-function draftOf(entry: Entry): Draft {
+/** The fields of the entry; Label shows the name of its label, or of its own choice when that is deleted or unknown. */
+function draftOf(entry: Entry, label: Label | undefined): Draft {
   return {
     startText: formatTime(startTimeOf(entry)),
     endText: formatEndTime(endTimeOf(entry)),
-    labelId: entry.labelId,
+    labelText: ownLabelOf(entry, label)?.name ?? label?.name ?? '',
     description: entry.description,
   }
 }
 
-/** The labels to pick from, preceded by the entry's own label when it is unknown or deleted. */
-function labelChoicesOf(
+/** The entry's own label as a choice when it is unknown or deleted, so it can be kept; undefined otherwise. */
+function ownLabelOf(
   entry: Entry,
-  labels: Label[],
   label: Label | undefined,
-): LabelChoice[] {
-  const choices = choicesOf(labels)
-  if (!label)
-    return [{ value: entry.labelId, name: '(unknown label)' }, ...choices]
+): LabelChoice | undefined {
+  if (!label) return { value: entry.labelId, name: '(unknown label)' }
   if (label.deleted) {
     const name = `${label.name} (deleted)`
-    return [{ value: label.id, name, billable: label.billable }, ...choices]
+    return { value: label.id, name, billable: label.billable }
   }
-  return choices
+  return undefined
 }
 
 /**
@@ -67,7 +64,7 @@ export function EntryEditor({
   onDone,
   onCancel,
 }: EntryEditorProps) {
-  const [draft, setDraft] = useState(() => draftOf(entry))
+  const [draft, setDraft] = useState(() => draftOf(entry, label))
   const descriptionRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -82,7 +79,8 @@ export function EntryEditor({
       date={dateOf(entry)}
       timeZone={entry.timeZone}
       onChange={(changes) => setDraft({ ...draft, ...changes })}
-      labelChoices={labelChoicesOf(entry, labels, label)}
+      labels={labels}
+      ownLabel={ownLabelOf(entry, label)}
       endTouched
       warn={warn}
       save={update}

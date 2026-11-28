@@ -7,16 +7,21 @@ import {
   durationOfRange,
   timesInOrder,
 } from '../domain/entries.ts'
-import type { Entry } from '../domain/records.ts'
+import type { Entry, Label } from '../domain/records.ts'
 import type { Result } from '../domain/result.ts'
+import { labelNamed, labelSuggestions } from '../domain/suggestions.ts'
 import { parseEndTime, parseTime } from '../domain/timeText.ts'
 import { formatMinutes } from '../domain/workedHours.ts'
+import { Combobox } from './Combobox.tsx'
+import { Highlight } from './Highlight.tsx'
 import { cancelOnEscape } from './cancelOnEscape.ts'
 import {
   clockChangeMessage,
   entryErrorMessage,
   INVALID_TIME_MESSAGE,
+  unknownLabelMessage,
 } from './entryMessages.ts'
+import { choicesOf } from './labelChoices.ts'
 
 export type EntryResult = Result<Entry, EntryError>
 
@@ -24,7 +29,8 @@ export type EntryResult = Result<Entry, EntryError>
 export interface Draft {
   startText: string
   endText: string
-  labelId: string
+  /** The text in Label; the label it names, ignoring case, is the entry's label. */
+  labelText: string
   description: string
 }
 
@@ -34,7 +40,7 @@ export type DraftFields = Pick<
   'start' | 'end' | 'labelId' | 'description'
 >
 
-/** An option of the Label dropdown. */
+/** A label that the text in Label can name. */
 export interface LabelChoice {
   value: string
   name: string
@@ -59,12 +65,13 @@ interface DraftCheck {
   clockChanges?: string[]
 }
 
-/** The draft with its times parsed, or undefined when Start or End is not a valid time. */
-function parseDraft(draft: Draft): DraftFields | undefined {
+/** The draft's times parsed, or undefined when Start or End is not a valid time. */
+function parseTimes(
+  draft: Draft,
+): Pick<DraftFields, 'start' | 'end'> | undefined {
   const start = parseTime(draft.startText)
   const end = parseEndTime(draft.endText)
-  if (!start || !end) return undefined
-  return { start, end, labelId: draft.labelId, description: draft.description }
+  return start && end ? { start, end } : undefined
 }
 
 /** Where a draft's times are: the date and time zone of its entry. */
@@ -80,9 +87,9 @@ function checkDraft(
   endTouched: boolean,
   warn: TimesWarning | undefined,
 ): DraftCheck {
-  const fields = parseDraft(draft)
-  if (!fields) return {}
-  const { start, end } = fields
+  const times = parseTimes(draft)
+  if (!times) return {}
+  const { start, end } = times
   const range = { ...place, start, end }
   const clockChanges = clockChangeNotes(range).map((note) =>
     clockChangeMessage(note, place.date),
@@ -99,8 +106,10 @@ function checkDraft(
     : { clockChanges }
 }
 
-/** "Billable" or "Non-billable" for the picked label; undefined when it is no stored label. */
-function billableHelp(choice: LabelChoice | undefined): string | undefined {
+/** "Billable" or "Non-billable"; undefined for no label or one that is not stored. */
+function billableHelp(
+  choice: Pick<LabelChoice, 'billable'> | undefined,
+): string | undefined {
   if (choice?.billable === undefined) return undefined
   return choice.billable ? 'Billable' : 'Non-billable'
 }
@@ -116,7 +125,10 @@ interface EntryFormProps {
   /** The IANA time zone the entry is entered in, to work out the duration. */
   timeZone: string
   onChange: (changes: Partial<Draft>) => void
-  labelChoices: LabelChoice[]
+  /** Labels that are not deleted, to suggest and pick from. */
+  labels: Label[]
+  /** The entry's own label when it is deleted or not stored; it can be kept, but is not suggested. */
+  ownLabel?: LabelChoice | undefined
   /** Whether End counts as changed, so an end that is not after the start shows a message right away. */
   endTouched: boolean
   /** Help text of Start, e.g. where a prefilled start comes from. */
@@ -138,9 +150,11 @@ interface EntryFormProps {
 /**
  * The fields and actions of an entry: Start, End, Description and Label, each with its label above, as in the
  * prototype's editor. Submit or Enter saves; Cancel or Esc cancels; Delete, when given, takes two clicks.
- * A rejected save or delete shows why. While you type, the fields show help (Start's `startHelp`, the duration
- * under End, billable or not under Label), and the messages show an end that is not after the start once End was
- * changed, the warning from `warn`, and a Start or End that doesn't exist or occurs twice as the clocks change.
+ * Label suggests the labels that contain the typed letters; a typed name counts as that label, ignoring case.
+ * A rejected save or delete shows why, also a typed label name that is no label. While you type, the fields show
+ * help (Start's `startHelp`, the duration under End, billable or not under Label), and the messages show an end that
+ * is not after the start once End was changed, the warning from `warn`, and a Start or End that doesn't exist or
+ * occurs twice as the clocks change.
  */
 export function EntryForm({
   name,
@@ -149,7 +163,8 @@ export function EntryForm({
   date,
   timeZone,
   onChange,
-  labelChoices,
+  labels,
+  ownLabel,
   endTouched,
   startHelp,
   warn,
@@ -164,17 +179,28 @@ export function EntryForm({
   const [message, setMessage] = useState<string>()
   const [deleteArmed, setDeleteArmed] = useState(false)
   const id = useId()
-  const { startText, endText, labelId, description } = draft
+  const { startText, endText, labelText, description } = draft
   const check = checkDraft(draft, { date, timeZone }, endTouched, warn)
-  const labelHelp = billableHelp(
-    labelChoices.find((choice) => choice.value === labelId),
-  )
+  const labelChoices = ownLabel
+    ? [ownLabel, ...choicesOf(labels)]
+    : choicesOf(labels)
+  // Resolved from the text each time, so a name typed before the labels arrive counts once they do.
+  const labelChoice = labelNamed(labelText, labelChoices)
+  const labelHelp = billableHelp(labelChoice)
+
+  /** Why an action was rejected; without a label, a typed name that is no label is named. */
+  function rejectionMessage(error: EntryError): string {
+    const typed = labelText.trim()
+    return error === 'no-label' && typed !== ''
+      ? unknownLabelMessage(typed)
+      : entryErrorMessage(error)
+  }
 
   /** Runs an action, then reports it as done or shows why it was rejected. */
   async function run(action: Promise<EntryResult>) {
     const result = await action
     if (!result.ok) {
-      setMessage(entryErrorMessage(result.error))
+      setMessage(rejectionMessage(result.error))
       return
     }
     setMessage(undefined)
@@ -183,9 +209,13 @@ export function EntryForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const fields = parseDraft(draft)
-    if (fields) void run(save(fields))
-    else setMessage(INVALID_TIME_MESSAGE)
+    const times = parseTimes(draft)
+    if (!times) {
+      setMessage(INVALID_TIME_MESSAGE)
+      return
+    }
+    const labelId = labelChoice?.value ?? ''
+    void run(save({ ...times, labelId, description }))
   }
 
   function cancel() {
@@ -249,19 +279,29 @@ export function EntryForm({
           />
         </div>
         <div className="field wide">
-          <label htmlFor={`${id}-label`}>Label</label>
-          <select
+          <label id={`${id}-label-name`} htmlFor={`${id}-label`}>
+            Label
+          </label>
+          <Combobox
             id={`${id}-label`}
+            labelledBy={`${id}-label-name`}
             aria-describedby={`${id}-label-help`}
-            value={labelId}
-            onChange={(e) => onChange({ labelId: e.target.value })}
-          >
-            {labelChoices.map((choice) => (
-              <option key={choice.value} value={choice.value}>
-                {choice.name}
-              </option>
-            ))}
-          </select>
+            placeholder="Type a few letters"
+            openOnFocus
+            value={labelText}
+            onChange={(text) => onChange({ labelText: text })}
+            items={labelSuggestions(labelText, labels)}
+            itemKey={(label) => label.id}
+            renderItem={(label) => (
+              <>
+                <span>
+                  <Highlight text={label.name} typed={labelText} />
+                </span>
+                <span className="help">{billableHelp(label)}</span>
+              </>
+            )}
+            onPick={(label) => onChange({ labelText: label.name })}
+          />
           <span className="help" id={`${id}-label-help`}>
             {labelHelp}
           </span>

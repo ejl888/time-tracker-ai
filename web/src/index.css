@@ -176,6 +176,7 @@ header.app {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  position: relative;
 }
 /* The prototype styles only .field .help; the app also uses it for a note below a form. */
 .help {

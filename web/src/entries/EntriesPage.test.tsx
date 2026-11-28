@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Temporal } from 'temporal-polyfill'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -18,6 +24,7 @@ import type {
 } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
 import { formatEndTime, formatTime } from '../domain/timeText.ts'
+import { AddEntryRow } from './AddEntryRow.tsx'
 import { EntriesPage } from './EntriesPage.tsx'
 
 const timeZone = 'Europe/Amsterdam'
@@ -358,10 +365,10 @@ async function fillAddForm(
     await user.type(row.getByRole('textbox', { name: 'End' }), end)
   }
   if (label !== undefined) {
-    await user.selectOptions(
-      row.getByRole('combobox', { name: 'Label' }),
-      label,
-    )
+    // Clears Label and types the label's name; an empty label only clears it.
+    const field = row.getByRole('combobox', { name: 'Label' })
+    await user.clear(field)
+    if (label) await user.type(field, label)
   }
   if (description !== undefined) {
     await user.clear(row.getByRole('textbox', { name: 'Description' }))
@@ -388,9 +395,7 @@ test('adds an entry in time order, updates the worked hours and prefills the add
   ])
   await findEntries(2)
   expect(screen.getByText('1:00 worked')).toBeInTheDocument()
-  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
-    'Pick a label',
-  )
+  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
 
   await addEntry(user, {
     start: '13:00',
@@ -417,9 +422,7 @@ test('adds an entry in time order, updates the worked hours and prefills the add
   ).toBeTruthy()
   expect(addForm().getByRole('textbox', { name: 'Start' })).toHaveValue('16:00')
   expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('16:00')
-  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
-    'Pick a label',
-  )
+  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
   expect(addForm().getByRole('textbox', { name: 'Description' })).toHaveValue(
     '',
   )
@@ -805,10 +808,9 @@ test('changes the label on Save', async () => {
   expect(screen.getByText('1:00 worked')).toBeInTheDocument()
   const editor = await openEntry(user, first.item)
 
-  await user.selectOptions(
-    editor.getByRole('combobox', { name: 'Label' }),
-    'Admin',
-  )
+  const label = editor.getByRole('combobox', { name: 'Label' })
+  await user.clear(label)
+  await user.type(label, 'Admin')
   expect(screen.getByText('1:00 worked')).toBeInTheDocument()
   await user.click(editor.getByRole('button', { name: 'Save' }))
 
@@ -886,17 +888,12 @@ test('keeps the entry after one click on Delete and Esc', async () => {
 })
 
 test('shows a deleted label in its entry but does not offer it for new entries', async () => {
-  await renderPage(workLabels, twoEntries, ['Admin'])
+  const { user } = await renderPage(workLabels, twoEntries, ['Admin'])
 
   const [, second] = await findEntries(2)
   expect(second).toMatchObject({ label: 'Admin (deleted)' })
-  const addOptions = within(
-    addForm().getByRole('combobox', { name: 'Label' }),
-  ).getAllByRole('option')
-  expect(addOptions.map((option) => option.textContent)).not.toContain(
-    'Admin (deleted)',
-  )
-  expect(addOptions.map((option) => option.textContent)).not.toContain('Admin')
+  await user.click(addForm().getByRole('combobox', { name: 'Label' }))
+  expect(suggestedLabels()).toEqual(['Client'])
 })
 
 test('shows "(unknown label)" for an entry whose label is not stored', async () => {
@@ -978,9 +975,7 @@ test('prefills the add row again after an add and resets its label', async () =>
   const found = await findEntries(2)
   expect(found[1]).toMatchObject({ start: '10:30', end: '11:15' })
   await expectAddTimes('11:15', '11:15')
-  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
-    'Pick a label',
-  )
+  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
 })
 
 test('opening an entry hides the empty row; closing it shows the prefill again', async () => {
@@ -1147,9 +1142,7 @@ async function typeInEveryAddField(user: ReturnType<typeof userEvent.setup>) {
 /** Checks that the add row shows its prefill again: these times, no label, no description, no message. */
 async function expectAddRowReset(start: string, end: string) {
   await expectAddTimes(start, end)
-  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveDisplayValue(
-    'Pick a label',
-  )
+  expect(addForm().getByRole('combobox', { name: 'Label' })).toHaveValue('')
   expect(addForm().getByRole('textbox', { name: 'Description' })).toHaveValue(
     '',
   )
@@ -1560,7 +1553,7 @@ test('shows as help of Label whether the picked label is billable', async () => 
 
   expect(label).toHaveAccessibleDescription('Non-billable')
 
-  await fillAddForm(user, { label: 'Pick a label' })
+  await fillAddForm(user, { label: '' })
 
   expect(label).not.toHaveAccessibleDescription(/billable/i)
 })
@@ -1574,7 +1567,8 @@ test("shows as help of Label in the editor whether the entry's label is billable
 
   expect(label).toHaveAccessibleDescription('Billable')
 
-  await user.selectOptions(label, 'Admin')
+  await user.clear(label)
+  await user.type(label, 'Admin')
 
   expect(label).toHaveAccessibleDescription('Non-billable')
 })
@@ -2329,4 +2323,484 @@ test('warns right away in the editor of an entry whose start occurs twice', asyn
     ),
   ).toBeInTheDocument()
   expect(editor.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+// Label is a combobox, as in the prototype: typing a few letters suggests the
+// labels that contain them, those that start with them first. Arrow keys move
+// the active suggestion, Enter or Tab picks it, a click picks it and keeps
+// focus in Label, Esc closes only the list.
+
+const suggestionLabels = [
+  { name: 'Project', billable: true },
+  { name: 'Support', billable: true },
+  { name: 'Lunch', billable: false },
+  { name: 'Projects', billable: true },
+]
+
+/** The Label field of the add row, or of the given editor. */
+function labelField(scope = addForm()) {
+  return scope.getByRole('combobox', { name: 'Label' })
+}
+
+/** The options of the open suggestion list; none while it is closed. */
+function suggestionOptions() {
+  const list = screen.queryByRole('listbox')
+  return list ? within(list).queryAllByRole('option') : []
+}
+
+/** The name shown in a suggestion, without its billable help. */
+function suggestionName(option: HTMLElement) {
+  return (option.textContent ?? '')
+    .replace(/(Non-billable|Billable)$/, '')
+    .trim()
+}
+
+/** The names of the labels in the open suggestion list, in order. */
+function suggestedLabels() {
+  return suggestionOptions().map(suggestionName)
+}
+
+/** The suggestion with this name. */
+function suggestion(name: string) {
+  const found = suggestionOptions().find(
+    (option) => suggestionName(option) === name,
+  )
+  if (!found) throw new Error(`no suggestion ${name}: ${suggestedLabels()}`)
+  return found
+}
+
+/** The name of the active suggestion, if any. */
+function activeSuggestion() {
+  const active = suggestionOptions().filter(
+    (option) => option.getAttribute('aria-selected') === 'true',
+  )
+  expect(active.length).toBeLessThanOrEqual(1)
+  return active[0] && suggestionName(active[0])
+}
+
+/** Checks that the suggestion list of this Label field is closed. */
+function expectListClosed(field: HTMLElement) {
+  expect(field).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+}
+
+test('Label is an empty combobox with a placeholder in a new add row', async () => {
+  await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  const label = labelField()
+  expect(label).toHaveValue('')
+  expect(label).toHaveAttribute('placeholder', 'Type a few letters')
+  expect(label).toHaveAttribute('aria-autocomplete', 'list')
+  expectListClosed(label)
+})
+
+test('Label suggests all labels on focus, none of them active', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+
+  await user.click(label)
+
+  expect(label).toHaveAttribute('aria-expanded', 'true')
+  const list = screen.getByRole('listbox')
+  expect(label).toHaveAttribute('aria-controls', list.id)
+  expect(suggestedLabels()).toEqual(['Admin', 'Client'])
+  expect(activeSuggestion()).toBeUndefined()
+  expect(label).not.toHaveAttribute('aria-activedescendant')
+})
+
+test('typing in Label suggests the labels that contain the letters, those that start with them first', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+
+  await user.type(label, 'p')
+
+  expect(suggestedLabels()).toEqual(['Project', 'Projects', 'Support'])
+  expect(activeSuggestion()).toBe('Project')
+  expect(label).toHaveAttribute(
+    'aria-activedescendant',
+    suggestion('Project').id,
+  )
+  // The matched letters are highlighted.
+  expect(suggestion('Project').querySelector('mark')).toHaveTextContent('P')
+  expect(suggestion('Support').querySelector('mark')).toHaveTextContent('p')
+
+  await user.type(label, 'roj')
+
+  expect(suggestedLabels()).toEqual(['Project', 'Projects'])
+  expect(suggestion('Projects').querySelector('mark')).toHaveTextContent('Proj')
+})
+
+test('each suggested label shows whether it is billable', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+
+  await user.type(labelField(), 'u')
+
+  expect(suggestedLabels()).toEqual(['Lunch', 'Support'])
+  expect(within(suggestion('Lunch')).getByText('Non-billable')).toBeVisible()
+  expect(within(suggestion('Support')).getByText('Billable')).toBeVisible()
+})
+
+test('the arrow keys move the active suggestion', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'p')
+
+  await user.keyboard('{ArrowDown}')
+  expect(activeSuggestion()).toBe('Projects')
+  expect(label).toHaveAttribute(
+    'aria-activedescendant',
+    suggestion('Projects').id,
+  )
+
+  await user.keyboard('{ArrowDown}')
+  expect(activeSuggestion()).toBe('Support')
+
+  await user.keyboard('{ArrowUp}')
+  expect(activeSuggestion()).toBe('Projects')
+})
+
+test('Enter picks the active suggestion without adding the entry', async () => {
+  const { user, entries, ids } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  await fillAddForm(user, { start: '09:00', end: '10:00' })
+  const label = labelField()
+  await user.type(label, 'p')
+  await user.keyboard('{ArrowDown}')
+
+  await user.keyboard('{Enter}')
+
+  expect(label).toHaveValue('Projects')
+  expectListClosed(label)
+  expect(label).toHaveFocus()
+  expect(addForm().queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByText('No entries')).toBeInTheDocument()
+
+  // With the list closed, Enter adds the entry.
+  await user.keyboard('{Enter}')
+
+  await findEntries(1)
+  expect(await savedEntries(entries)).toEqual([
+    { time: '09:00-10:00', labelId: ids.get('Projects'), description: '' },
+  ])
+})
+
+test('Tab picks the active suggestion', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'sup')
+
+  await user.tab()
+
+  expect(label).toHaveValue('Support')
+  expect(label).not.toHaveFocus()
+  expectListClosed(label)
+  expect(label).toHaveAccessibleDescription('Billable')
+})
+
+test('clicking a suggestion picks it and keeps focus in Label', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'p')
+
+  await user.click(suggestion('Support'))
+
+  expect(label).toHaveValue('Support')
+  expect(label).toHaveFocus()
+  expectListClosed(label)
+})
+
+test('Esc in Label closes only the list; a second Esc resets the add row', async () => {
+  const { user } = await renderPage(workLabels, [
+    { date: '2026-11-18', start: '09:00', end: '10:30', label: 'Client' },
+  ])
+  await findEntries(1)
+  await expectAddTimes('10:30', '10:30')
+  await fillAddForm(user, { end: '12:00' })
+  const label = labelField()
+  await user.type(label, 'cl')
+
+  await user.keyboard('{Escape}')
+
+  expectListClosed(label)
+  expect(label).toHaveValue('cl')
+  expect(addForm().getByRole('textbox', { name: 'End' })).toHaveValue('12:00')
+
+  await user.keyboard('{Escape}')
+
+  await expectAddRowReset('10:30', '10:30')
+})
+
+test('Esc in Label of the editor closes only the list; a second Esc closes the editor', async () => {
+  const { user, entries } = await renderPage(workLabels, twoEntries)
+  const [first] = await findEntries(2)
+  const before = await savedEntries(entries)
+  const editor = await openEntry(user, first.item)
+  const label = labelField(editor)
+  await user.click(label)
+  expect(label).toHaveAttribute('aria-expanded', 'true')
+
+  await user.keyboard('{Escape}')
+
+  expectListClosed(label)
+  expect(editorShown()).toBe(true)
+
+  await user.keyboard('{Escape}')
+
+  expect(editorShown()).toBe(false)
+  expect(await savedEntries(entries)).toEqual(before)
+})
+
+test('Enter in Label adds the entry when the list is closed', async () => {
+  const { user, entries, ids } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  await fillAddForm(user, { start: '09:00', end: '10:00', label: 'Client' })
+  await user.keyboard('{Escape}')
+  expectListClosed(labelField())
+
+  await user.keyboard('{Enter}')
+
+  await findEntries(1)
+  expect(await savedEntries(entries)).toEqual([
+    { time: '09:00-10:00', labelId: ids.get('Client'), description: '' },
+  ])
+})
+
+test('leaving Label closes the list', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.click(label)
+  expect(label).toHaveAttribute('aria-expanded', 'true')
+
+  await user.click(addForm().getByRole('textbox', { name: 'Start' }))
+
+  expectListClosed(label)
+})
+
+test('a typed label name counts as that label, ignoring case', async () => {
+  const { user, entries, ids } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  await addEntry(user, { start: '09:00', end: '10:00', label: 'client' })
+
+  const [entry] = await findEntries(1)
+  expect(entry).toMatchObject({ label: 'Client' })
+  expect(await savedEntries(entries)).toEqual([
+    { time: '09:00-10:00', labelId: ids.get('Client'), description: '' },
+  ])
+})
+
+test('rejects a typed label name that is no label', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  await addEntry(user, { start: '09:00', end: '10:00', label: 'Travel' })
+
+  expect(await addForm().findByRole('alert')).toHaveTextContent(
+    'There is no label “Travel”. Pick one from the list or add it in Settings.',
+  )
+  expect(labelField()).toHaveValue('Travel')
+  expect(screen.getByText('No entries')).toBeInTheDocument()
+})
+
+test('the billable help of Label follows the typed or picked label', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+
+  await user.type(label, 'Cli')
+  expect(label).not.toHaveAccessibleDescription(/billable/i)
+
+  await user.type(label, 'ent')
+  expect(label).toHaveAccessibleDescription('Billable')
+
+  await user.clear(label)
+  await user.type(label, 'ad{Enter}')
+  expect(label).toHaveValue('Admin')
+  expect(label).toHaveAccessibleDescription('Non-billable')
+})
+
+test('the editor shows a deleted label and keeps it when Label is not changed', async () => {
+  const { user, entries, ids } = await renderPage(workLabels, twoEntries, [
+    'Admin',
+  ])
+  const [, second] = await findEntries(2)
+  const editor = await openEntry(user, second.item)
+  expect(labelField(editor)).toHaveValue('Admin (deleted)')
+  const description = editor.getByRole('textbox', { name: 'Description' })
+  await user.clear(description)
+  await user.type(description, 'Archive')
+
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(async () =>
+    expect((await savedEntries(entries))[1]).toEqual({
+      time: '15:00-16:00',
+      labelId: ids.get('Admin'),
+      description: 'Archive',
+    }),
+  )
+  expect(editorShown()).toBe(false)
+  expect(listedEntries()[1]).toMatchObject({ label: 'Admin (deleted)' })
+})
+
+test('the editor does not suggest deleted labels, and picking another replaces a deleted one', async () => {
+  const { user, entries, ids } = await renderPage(workLabels, twoEntries, [
+    'Admin',
+  ])
+  const [, second] = await findEntries(2)
+  const editor = await openEntry(user, second.item)
+  const label = labelField(editor)
+
+  await user.clear(label)
+  expect(suggestedLabels()).toEqual(['Client'])
+  await user.type(label, 'ad')
+  expect(suggestedLabels()).toEqual([])
+
+  await user.clear(label)
+  await user.type(label, 'cl{Enter}')
+  expect(label).toHaveValue('Client')
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(async () =>
+    expect((await savedEntries(entries))[1].labelId).toBe(ids.get('Client')),
+  )
+  expect(listedEntries()[1]).toMatchObject({ label: 'Client' })
+})
+
+test('the editor shows "(unknown label)" for a label that is not stored and keeps it on Save', async () => {
+  const { user } = await renderWithUnknownLabel(
+    [],
+    [{ start: '09:00', end: '10:00', description: 'Orphan' }],
+  )
+  const [entry] = await findEntries(1)
+  const editor = await openEntry(user, entry.item)
+  expect(labelField(editor)).toHaveValue('(unknown label)')
+  const end = editor.getByRole('textbox', { name: 'End' })
+  await user.clear(end)
+  await user.type(end, '10:30')
+
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(editorShown()).toBe(false))
+  expect(listedEntries()[0]).toMatchObject({
+    end: '10:30',
+    label: '(unknown label)',
+    description: 'Orphan',
+  })
+})
+
+test('Esc that resets the add row leaves the Label list closed, and a following Enter fills no label', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'Travel')
+  expectListClosed(label)
+
+  await user.keyboard('{Escape}')
+
+  expect(label).toHaveValue('')
+  expectListClosed(label)
+
+  await user.keyboard('{Enter}')
+
+  expect(labelField()).toHaveValue('')
+  expectListClosed(labelField())
+})
+
+test('a label name typed before the labels arrive counts as that label once they do', async () => {
+  const entryRepository = new InMemoryRepository<Entry>()
+  const labelService = createLabelService(
+    new InMemoryRepository<Label>(),
+    entryRepository,
+    clock,
+  )
+  const created = await labelService.create('Client', { billable: true })
+  if (!created.ok) throw new Error('could not seed label Client')
+  const client = created.value
+  const entryService = createEntryService(entryRepository, clock)
+  const row = (labels: Label[]) => (
+    <AddEntryRow
+      entries={entryService}
+      date={today}
+      labels={labels}
+      timeZone={timeZone}
+      prefill={undefined}
+      warn={() => undefined}
+      focused={false}
+      onAdded={() => {}}
+    />
+  )
+  const { rerender } = render(row([]))
+  const user = userEvent.setup()
+  await fillAddForm(user, { start: '09:00', end: '10:00', label: 'Client' })
+
+  rerender(row([client]))
+
+  expect(labelField()).toHaveAccessibleDescription('Billable')
+
+  await user.click(addForm().getByRole('button', { name: 'Add' }))
+
+  await waitFor(async () =>
+    expect(await savedEntries(entryService)).toEqual([
+      { time: '09:00-10:00', labelId: client.id, description: '' },
+    ]),
+  )
+})
+
+test('Enter while composing text (IME) does not pick the active suggestion', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'p')
+  expect(activeSuggestion()).toBe('Project')
+
+  fireEvent.keyDown(label, { key: 'Enter', isComposing: true })
+
+  expect(label).toHaveValue('p')
+  expect(label).toHaveAttribute('aria-expanded', 'true')
+  expect(activeSuggestion()).toBe('Project')
+})
+
+test('pressing on a suggestion does not pick it yet; the click does', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  const label = labelField()
+  await user.type(label, 'p')
+
+  fireEvent.pointerDown(suggestion('Support'))
+
+  expect(label).toHaveValue('p')
+  expect(label).toHaveAttribute('aria-expanded', 'true')
+
+  await user.click(suggestion('Support'))
+
+  expect(label).toHaveValue('Support')
+  expect(label).toHaveFocus()
+})
+
+test('pressing the mouse on the suggestion list keeps focus in the field', async () => {
+  const { user } = await renderPage(suggestionLabels)
+  await screen.findByText('No entries')
+  await user.type(labelField(), 'p')
+
+  // fireEvent returns false when the default was prevented.
+  expect(fireEvent.mouseDown(suggestion('Support'))).toBe(false)
+  expect(fireEvent.mouseDown(screen.getByRole('listbox'))).toBe(false)
+})
+
+test('the Label list is named after its field', async () => {
+  const { user } = await renderPage(workLabels)
+  await screen.findByText('No entries')
+
+  await user.click(labelField())
+
+  expect(screen.getByRole('listbox', { name: 'Label' })).toBeVisible()
 })
