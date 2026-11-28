@@ -22,9 +22,9 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
 5. ~~Scaffold the web app, `CLAUDE.md` commands, data model, CI, agent definitions~~ → [web/](../web),
    [data-model.md](data-model.md), [.claude/agents/](../.claude/agents)
 6. ~~First story through the full spec → plan → TDD flow, ending in a PR~~ → labels (US-04), PR #13
-7. Deploy to the NAS, reachable over Tailscale only: Dockerfile, nginx, compose file, reverse proxy,
-   `timetracker.codeable.nl` pointing to the NAS's Tailscale address, and a certificate via DNS-01 (decisions 17, 18);
-   see [deploy.md](deploy.md)
+7. ~~Deploy to the NAS, reachable over Tailscale only: Dockerfile, nginx, compose file, reverse proxy,
+   `timetracker.codeable.nl` pointing to the NAS's Tailscale address, and a certificate via DNS-01 (decisions 17, 18)~~
+   → [deploy.md](deploy.md), PRs #47–#50
 8. Backend and sync on the NAS, once the Must stories work on the laptop (decisions 19–25)
 
 ## Decisions
