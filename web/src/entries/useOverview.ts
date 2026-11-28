@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import type { ContractService, Period } from '../domain/contracts.ts'
-import type { EntryService, Prefill } from '../domain/entries.ts'
+import type {
+  EntryService,
+  Prefill,
+  RecentDescription,
+} from '../domain/entries.ts'
 import type { LabelService } from '../domain/labels.ts'
 import type { Contract, Entry, Label } from '../domain/records.ts'
 
@@ -47,13 +51,15 @@ export function useFirstDate(
   return firstDate
 }
 
-/** The entries of a period, with the labels to show them. */
+/** The entries of a period, with the labels to show them and the earlier descriptions to suggest. */
 export interface PeriodEntries {
   entries: Entry[]
   /** Labels that are not deleted, to pick from. */
   labels: Label[]
   /** The labels the entries use, deleted ones included. */
   usedLabels: Label[]
+  /** The earlier descriptions of all entries, to suggest; see `recentDescriptions`. */
+  descriptions: RecentDescription[]
 }
 
 /** The entries loaded for the period from `start` to `end`. */
@@ -64,22 +70,23 @@ interface LoadedEntries extends PeriodEntries {
   revision: number
 }
 
-/** Loads the entries from the start up to and including the end date, and their labels. */
+/** Loads the entries from the start up to and including the end date, their labels and the earlier descriptions. */
 async function loadEntries(
   start: string,
   end: string,
   entries: EntryService,
   labels: LabelService,
 ): Promise<PeriodEntries> {
-  const [found, active] = await Promise.all([
+  const [found, active, descriptions] = await Promise.all([
     entries.between(
       Temporal.PlainDate.from(start),
       Temporal.PlainDate.from(end),
     ),
     labels.list(),
+    entries.recentDescriptions(),
   ])
   const usedLabels = await labels.usedBy(found)
-  return { entries: found, labels: active, usedLabels }
+  return { entries: found, labels: active, usedLabels, descriptions }
 }
 
 /**

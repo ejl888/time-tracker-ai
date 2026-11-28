@@ -51,6 +51,7 @@ export function OpenDay({
           entries={entries}
           date={day.date}
           labels={day.labels}
+          descriptions={day.descriptions}
           timeZone={timeZone}
           prefill={prefill}
           focused={focused}

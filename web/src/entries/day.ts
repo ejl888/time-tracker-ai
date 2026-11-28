@@ -3,7 +3,7 @@ import { isActiveOn } from '../domain/entries.ts'
 import { formatMinutes, workedMinutesOn } from '../domain/workedHours.ts'
 import type { PeriodEntries } from './useOverview.ts'
 
-/** The entries of one date with the labels to show them. */
+/** The entries of one date with the labels to show them and the earlier descriptions to suggest. */
 export interface Day extends PeriodEntries {
   date: Temporal.PlainDate
 }
@@ -11,10 +11,10 @@ export interface Day extends PeriodEntries {
 /** The day on the date, from the entries of its period. */
 export function dayOf(
   date: Temporal.PlainDate,
-  { entries, labels, usedLabels }: PeriodEntries,
+  { entries, ...rest }: PeriodEntries,
 ): Day {
   const ofDay = entries.filter((entry) => isActiveOn(entry, date))
-  return { date, entries: ofDay, labels, usedLabels }
+  return { ...rest, date, entries: ofDay }
 }
 
 /** The worked hours of a day, e.g. "7:45 worked". */

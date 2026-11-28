@@ -366,6 +366,35 @@ export function prefillFor(
   return { start: end, end, source: { kind: 'previous' } }
 }
 
+/** An earlier description and the label of the entry it was used with last. */
+export interface RecentDescription {
+  description: string
+  labelId: string
+}
+
+/**
+ * The descriptions of the entries that are not deleted, most recently started first, each once ignoring case and
+ * the spaces around it: the most recent spelling, without those spaces, with that entry's label. Empty descriptions
+ * are skipped.
+ */
+export function recentDescriptionsOf(entries: Entry[]): RecentDescription[] {
+  const seen = new Set<string>()
+  return entries
+    .filter((entry) => !entry.deleted && entry.description.trim() !== '')
+    .sort(byStart)
+    .reverse()
+    .filter((entry) => {
+      const key = entry.description.trim().toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .map(({ description, labelId }) => ({
+      description: description.trim(),
+      labelId,
+    }))
+}
+
 export function createEntryService(entries: Repository<Entry>, clock: Clock) {
   return {
     async add(newEntry: NewEntry): Promise<Result<Entry, EntryError>> {
@@ -421,6 +450,11 @@ export function createEntryService(entries: Repository<Entry>, clock: Clock) {
     /** The times a new entry on the date is prefilled with; see `prefillFor`. */
     async prefill(date: Temporal.PlainDate): Promise<Prefill | undefined> {
       return prefillFor(date, await entries.all())
+    },
+
+    /** The earlier descriptions to suggest; see `recentDescriptionsOf`. */
+    async recentDescriptions(): Promise<RecentDescription[]> {
+      return recentDescriptionsOf(await entries.all())
     },
 
     /** Changes an entry that is not deleted; an update that changes nothing is not saved. */

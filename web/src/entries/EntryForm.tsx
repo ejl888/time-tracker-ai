@@ -1,7 +1,12 @@
 import { useId, useState } from 'react'
 import type { FormEvent, Ref } from 'react'
 import type { Temporal } from 'temporal-polyfill'
-import type { EntryError, NewEntry, TimeRange } from '../domain/entries.ts'
+import type {
+  EntryError,
+  NewEntry,
+  RecentDescription,
+  TimeRange,
+} from '../domain/entries.ts'
 import {
   clockChangeNotes,
   durationOfRange,
@@ -9,7 +14,11 @@ import {
 } from '../domain/entries.ts'
 import type { Entry, Label } from '../domain/records.ts'
 import type { Result } from '../domain/result.ts'
-import { labelNamed, labelSuggestions } from '../domain/suggestions.ts'
+import {
+  descriptionSuggestions,
+  labelNamed,
+  labelSuggestions,
+} from '../domain/suggestions.ts'
 import { parseEndTime, parseTime } from '../domain/timeText.ts'
 import { formatMinutes } from '../domain/workedHours.ts'
 import { Combobox } from './Combobox.tsx'
@@ -127,6 +136,8 @@ interface EntryFormProps {
   onChange: (changes: Partial<Draft>) => void
   /** Labels that are not deleted, to suggest and pick from. */
   labels: Label[]
+  /** Earlier descriptions, to suggest as Description is typed. */
+  descriptions: RecentDescription[]
   /** The entry's own label when it is deleted or not stored; it can be kept, but is not suggested. */
   ownLabel?: LabelChoice | undefined
   /** Whether End counts as changed, so an end that is not after the start shows a message right away. */
@@ -151,6 +162,8 @@ interface EntryFormProps {
  * The fields and actions of an entry: Start, End, Description and Label, each with its label above, as in the
  * prototype's editor. Submit or Enter saves; Cancel or Esc cancels; Delete, when given, takes two clicks.
  * Label suggests the labels that contain the typed letters; a typed name counts as that label, ignoring case.
+ * Description suggests earlier descriptions that contain the typed letters, each with its label; picking one also
+ * picks that label, unless it is deleted.
  * A rejected save or delete shows why, also a typed label name that is no label. While you type, the fields show
  * help (Start's `startHelp`, the duration under End, billable or not under Label), and the messages show an end that
  * is not after the start once End was changed, the warning from `warn`, and a Start or End that doesn't exist or
@@ -164,6 +177,7 @@ export function EntryForm({
   timeZone,
   onChange,
   labels,
+  descriptions,
   ownLabel,
   endTouched,
   startHelp,
@@ -270,12 +284,37 @@ export function EntryForm({
           </span>
         </div>
         <div className="field wide">
-          <label htmlFor={`${id}-description`}>Description</label>
-          <input
+          <label id={`${id}-description-name`} htmlFor={`${id}-description`}>
+            Description
+          </label>
+          <Combobox
             id={`${id}-description`}
-            ref={descriptionRef}
+            labelledBy={`${id}-description-name`}
+            inputRef={descriptionRef}
+            placeholder="Type to see earlier descriptions"
             value={description}
-            onChange={(e) => onChange({ description: e.target.value })}
+            onChange={(text) => onChange({ description: text })}
+            items={descriptionSuggestions(description, descriptions, labels)}
+            itemKey={(suggestion) => suggestion.description}
+            renderItem={({ description: text, label }) => (
+              <>
+                <span>
+                  <Highlight text={text} typed={description} />
+                </span>
+                {label && (
+                  <span className={label.billable ? 'chip' : 'chip nb'}>
+                    {label.name}
+                  </span>
+                )}
+              </>
+            )}
+            onPick={({ description: text, label }) =>
+              onChange(
+                label
+                  ? { description: text, labelText: label.name }
+                  : { description: text },
+              )
+            }
           />
         </div>
         <div className="field wide">

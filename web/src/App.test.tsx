@@ -80,7 +80,7 @@ async function addEntry(label: string, description: string) {
   await user.clear(labelField)
   await user.type(labelField, label)
   await user.type(
-    row.getByRole('textbox', { name: 'Description' }),
+    row.getByRole('combobox', { name: 'Description' }),
     description,
   )
   await user.click(row.getByRole('button', { name: 'Add' }))
@@ -315,7 +315,7 @@ test('choosing the current screen in the menu only closes it', async () => {
   render(<App />)
   const form = await screen.findByRole('form', { name: 'Add entry' })
   await user.type(
-    within(form).getByRole('textbox', { name: 'Description' }),
+    within(form).getByRole('combobox', { name: 'Description' }),
     'Not saved',
   )
 
@@ -324,7 +324,7 @@ test('choosing the current screen in the menu only closes it', async () => {
   expect(menuIcon()).toHaveAttribute('aria-expanded', 'false')
   expect(
     within(screen.getByRole('form', { name: 'Add entry' })).getByRole(
-      'textbox',
+      'combobox',
       { name: 'Description' },
     ),
   ).toHaveValue('Not saved')

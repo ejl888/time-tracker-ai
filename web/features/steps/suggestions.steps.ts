@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { Then, When } from '@cucumber/cucumber'
 import type { DataTable } from '@cucumber/cucumber'
-import { labelNamed, labelSuggestions } from '../../src/domain/suggestions.ts'
+import {
+  descriptionSuggestions,
+  labelNamed,
+  labelSuggestions,
+} from '../../src/domain/suggestions.ts'
 import type { TimetrackerWorld } from '../support/world.ts'
 
 When(
@@ -70,3 +74,40 @@ Then(
     )
   },
 )
+
+When(
+  'I type {string} in Description',
+  async function (this: TimetrackerWorld, typed: string) {
+    this.descriptionSuggestions = descriptionSuggestions(
+      typed,
+      await this.entryService.recentDescriptions(),
+      await this.labelService.list(),
+    )
+  },
+)
+
+/** The descriptions last suggested with their label's name, '' without a label; fails if nothing was typed. */
+function suggestedDescriptions(
+  world: TimetrackerWorld,
+): { description: string; label: string }[] {
+  assert.ok(world.descriptionSuggestions, 'nothing was typed in Description')
+  return world.descriptionSuggestions.map(({ description, label }) => ({
+    description,
+    label: label?.name ?? '',
+  }))
+}
+
+Then(
+  'the suggested descriptions are:',
+  function (this: TimetrackerWorld, table: DataTable) {
+    const expected = table.hashes().map(({ description, label }) => ({
+      description: description ?? '',
+      label: label ?? '',
+    }))
+    assert.deepEqual(suggestedDescriptions(this), expected)
+  },
+)
+
+Then('no descriptions are suggested', function (this: TimetrackerWorld) {
+  assert.deepEqual(suggestedDescriptions(this), [])
+})

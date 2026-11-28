@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Temporal } from 'temporal-polyfill'
-import type { EntryService, Prefill, PrefillSource } from '../domain/entries.ts'
+import type {
+  EntryService,
+  Prefill,
+  PrefillSource,
+  RecentDescription,
+} from '../domain/entries.ts'
 import type { Label } from '../domain/records.ts'
 import { formatTime, MIDNIGHT } from '../domain/timeText.ts'
 import type { Draft, DraftFields, TimesWarning } from './EntryForm.tsx'
@@ -13,6 +18,8 @@ interface AddEntryRowProps {
   date: Temporal.PlainDate
   /** Labels that are not deleted, to pick from. */
   labels: Label[]
+  /** Earlier descriptions, to suggest. */
+  descriptions: RecentDescription[]
   timeZone: string
   /** The times an untouched row shows; empty fields when undefined. */
   prefill: Prefill | undefined
@@ -91,6 +98,7 @@ export function AddEntryRow({
   entries,
   date,
   labels,
+  descriptions,
   timeZone,
   prefill,
   focused,
@@ -131,6 +139,7 @@ export function AddEntryRow({
         timeZone={timeZone}
         onChange={(changes) => setTyped({ ...typed, ...changes })}
         labels={labels}
+        descriptions={descriptions}
         endTouched={current.endText !== undefined}
         startHelp={startHelpOf(prefill, current.startText)}
         warn={warn}

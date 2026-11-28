@@ -1,3 +1,4 @@
+import type { RecentDescription } from './entries.ts'
 import { sameName } from './labels.ts'
 import type { Label } from './records.ts'
 
@@ -39,4 +40,40 @@ export function labelNamed<T extends Named>(
   labels: T[],
 ): T | undefined {
   return labels.find((label) => !label.deleted && sameName(label.name, typed))
+}
+
+/** An earlier description to suggest, with its last label; undefined when that is deleted or not stored. */
+export interface DescriptionSuggestion {
+  description: string
+  label: Label | undefined
+}
+
+/** How many earlier descriptions are suggested at most. */
+const MAX_DESCRIPTIONS = 6
+
+/**
+ * The earlier descriptions suggested for the typed letters: those that contain them, ignoring case and the spaces
+ * around them; one that is the typed text, ignoring case and the spaces around it, first, then the rest in the order
+ * given (most recent first). At most six, each with its label unless that is deleted.
+ */
+export function descriptionSuggestions(
+  typed: string,
+  recent: RecentDescription[],
+  labels: Label[],
+): DescriptionSuggestion[] {
+  const text = matchText(typed)
+  const isExact = ({ description }: RecentDescription) =>
+    matchText(description) === text
+  const matches = recent.filter(({ description }) =>
+    description.toLowerCase().includes(text),
+  )
+  return [
+    ...matches.filter(isExact),
+    ...matches.filter((match) => !isExact(match)),
+  ]
+    .slice(0, MAX_DESCRIPTIONS)
+    .map(({ description, labelId }) => ({
+      description,
+      label: labels.find((label) => label.id === labelId && !label.deleted),
+    }))
 }
