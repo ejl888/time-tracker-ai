@@ -2,9 +2,7 @@ import type { ReactNode } from 'react'
 import type { Temporal } from 'temporal-polyfill'
 import { CollapsedDay } from './CollapsedDay.tsx'
 import type { Day } from './day.ts'
-
-/** The way the days slide in after going to another period. */
-export type Slide = 'next' | 'prev'
+import type { Slide } from './swipe.ts'
 
 interface DayListProps {
   /** The days from top to bottom. */
