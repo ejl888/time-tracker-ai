@@ -72,7 +72,7 @@ A backend agent follows in phase 2.
 
 - **Web (phase 1):** React 19 + TypeScript (Vite), browser localStorage; Vitest + React Testing Library,
   Cucumber.js, oxlint, Prettier. Node version in `web/.nvmrc`.
-- **Backend (phase 2+):** Java, Spring Boot
+- **Backend (phase 2+):** Java 25, Spring Boot, Maven, PostgreSQL (Flyway, Testcontainers), in `backend/`
 
 ## Commands
 
