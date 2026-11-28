@@ -70,9 +70,58 @@ private.
    - After saving: test step 6 again (`200`), and check DSM and Home Assistant from the phone and the laptop.
    - Make sure the work laptop is in the owner's own tailnet, not the employer's. Keep key expiry on for the laptop
      and the phone; turn it off for the NAS (Machines → NAS → Disable key expiry), so it never drops out.
-8. **Certificate and DNS.** To do in step 7, part 2: a Let's Encrypt certificate via DNS-01 (decision 18) and an
-   A record `timetracker.codeable.nl` pointing to the NAS's Tailscale address. No AAAA record: Tailscale's IPv6
-   addresses (`fd7a:115c:a1e0::/48`) are not in the access profile.
+8. **Certificate and DNS** (decision 18). Yourhosting has no DNS API, so Let's Encrypt's DNS-01 check is answered from
+   a free zone at dynv6 that `_acme-challenge.timetracker` points to (DNS alias mode). acme.sh runs on DSM itself,
+   renews the certificate and puts it into DSM.
+   1. **dynv6.** Create an account at `dynv6.com`, a zone such as `timetracker-acme.dynv6.net`, and an HTTP token at
+      `dynv6.com/keys`, limited to that zone if dynv6 offers it. Keep the token to yourself.
+   2. **Records at Yourhosting** for `codeable.nl`:
+      - A `timetracker` → `<nas-ip>`. No AAAA record: Tailscale's IPv6 addresses (`fd7a:115c:a1e0::/48`) are not
+        in the access profile.
+      - CNAME `_acme-challenge.timetracker` → `_acme-challenge.timetracker-acme.dynv6.net`.
+
+      Check once they are live: `dig +short timetracker.codeable.nl` prints `<nas-ip>`, and
+      `dig +short CNAME _acme-challenge.timetracker.codeable.nl` prints the dynv6 name.
+   3. **Install acme.sh** over SSH as root (`sudo -i`), from a release, into a folder that survives DSM updates:
+      ```sh
+      cd /tmp
+      wget -O acme.sh.tar.gz https://github.com/acmesh-official/acme.sh/archive/refs/tags/3.1.7.tar.gz
+      tar xzf acme.sh.tar.gz && cd acme.sh-3.1.7
+      ./acme.sh --install --nocron --home /usr/local/share/acme.sh --accountemail <your-email>
+      ```
+      It doesn't upgrade itself: it stays at this version until `acme.sh --upgrade` is run by hand.
+   4. **Issue the certificate.** `read -s` keeps the token out of the shell history; acme.sh stores it in its own
+      root-only folder for renewals, so it is removed from the shell afterwards.
+      ```sh
+      read -rs DYNV6_TOKEN && export DYNV6_TOKEN
+      /usr/local/share/acme.sh/acme.sh --home /usr/local/share/acme.sh --server letsencrypt --issue \
+        --dns dns_dynv6 -d timetracker.codeable.nl --challenge-alias timetracker-acme.dynv6.net
+      unset DYNV6_TOKEN
+      ```
+   5. **Put it into DSM.** A temporary admin account does the import, so no DSM password is stored:
+      ```sh
+      export SYNO_USE_TEMP_ADMIN=1 SYNO_CREATE=1 SYNO_CERTIFICATE=timetracker
+      /usr/local/share/acme.sh/acme.sh --home /usr/local/share/acme.sh --deploy -d timetracker.codeable.nl \
+        --deploy-hook synology_dsm
+      ```
+      Then Control Panel → Security → Certificate → Settings: for the service `timetracker.codeable.nl`, pick the
+      certificate `timetracker`. Renewals find it by that description, so don't rename it. They also log in to DSM
+      on `http://localhost:5000`; if DSM's HTTP port changes, renewals need `SYNO_PORT` set.
+   6. **Renewal.** Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script, user `root`, daily:
+      ```sh
+      /usr/local/share/acme.sh/acme.sh --cron --home /usr/local/share/acme.sh
+      ```
+      It renews when Let's Encrypt's renewal window opens, about two thirds into the certificate's life, and
+      deploys to DSM again. In the task's settings, turn on "Send run details by email" with "only when the script
+      terminates abnormally" (needs Control Panel → Notification → Email). That email is the only alarm, since
+      Let's Encrypt sends no expiry warnings: a failing renewal, for example because dynv6 is gone, must be noticed
+      within the remaining third.
+   7. **HSTS.** Once the browser shows the app without a warning: edit the reverse proxy rule and turn on HSTS. From
+      then on an expired certificate can't be clicked through in the browser, which makes the renewal email above
+      matter even more.
+   8. **Test.** From a device with Tailscale on, `https://timetracker.codeable.nl` opens without a warning, and
+      `curl -s -o /dev/null -w '%{http_code}\n' https://timetracker.codeable.nl/healthz` prints `200` without `-k`.
+      Test 6's check from outside still prints `403`.
 
 ## Updating
 
