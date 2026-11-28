@@ -47,7 +47,30 @@ private.
      https://timetracker.codeable.nl/healthz
    ```
    prints `403`. That 403 proves the access profile works.
-7. **Certificate and DNS.** To do in step 7, part 2: a Let's Encrypt certificate via DNS-01 (decision 18) and an
+7. **Tailscale access controls.** By default every device in the tailnet reaches every port on the NAS (DSM, SSH,
+   SMB). A policy limits that per device. Tailscale admin console → Access controls → edit the policy file:
+   ```jsonc
+   {
+     "hosts": {
+       "nas": "<nas-ip>",
+       "laptop": "<laptop-ip>",
+     },
+     "grants": [
+       // Every device of the owner: the time tracker.
+       { "src": ["autogroup:member"], "dst": ["nas"], "ip": ["tcp:443"] },
+       // The laptop also manages the NAS: DSM and SSH.
+       { "src": ["laptop"], "dst": ["nas"], "ip": ["tcp:5001", "tcp:22"] },
+     ],
+   }
+   ```
+   - Saving it replaces the default "allow everything": add every port that is used over Tailscale, or it stops
+     working. Home Assistant (8123), Z-Wave JS UI (8091) and SMB (445) are only used at home for now, which doesn't go
+     through Tailscale; add their ports once they are used remotely over Tailscale.
+   - The admin console is reached over the internet, not over the tailnet, so a wrong policy can always be fixed.
+   - After saving: test step 6 again (`200`), and check DSM and Home Assistant from the phone and the laptop.
+   - Make sure the work laptop is in the owner's own tailnet, not the employer's. Keep key expiry on for the laptop
+     and the phone; turn it off for the NAS (Machines → NAS → Disable key expiry), so it never drops out.
+8. **Certificate and DNS.** To do in step 7, part 2: a Let's Encrypt certificate via DNS-01 (decision 18) and an
    A record `timetracker.codeable.nl` pointing to the NAS's Tailscale address. No AAAA record: Tailscale's IPv6
    addresses (`fd7a:115c:a1e0::/48`) are not in the access profile.
 
