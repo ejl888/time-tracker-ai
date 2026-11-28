@@ -10,7 +10,7 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
 |---|---|---|
 | 1 | React web app (Vite + TypeScript), hosted on the NAS | Browser localStorage |
 | 2 | Spring Boot backend (Java) with REST API and database on the NAS; web app syncs to it | Database |
-| 3 | User accounts and authentication, needed once the backend is reachable outside a VPN | Database |
+| 3 | User accounts and authentication, only once someone besides the owner uses the app (decision 17) | Database |
 | 4 | Phone: installable web app (PWA) first; whether a native app is still needed is decided later | Device + database |
 
 ## Next steps
@@ -22,8 +22,9 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
 5. ~~Scaffold the web app, `CLAUDE.md` commands, data model, CI, agent definitions~~ → [web/](../web),
    [data-model.md](data-model.md), [.claude/agents/](../.claude/agents)
 6. ~~First story through the full spec → plan → TDD flow, ending in a PR~~ → labels (US-04), PR #13
-7. Deploy to the NAS: Dockerfile, nginx, compose file, reverse proxy and certificate for `timetracker.codeable.nl`
-8. Backend and sync on the NAS, once the Must stories work on the laptop; first choose login or VPN (decision 17)
+7. Deploy to the NAS, reachable over Tailscale only: Dockerfile, nginx, compose file, reverse proxy,
+   `timetracker.codeable.nl` pointing to the NAS's Tailscale address, and a certificate via DNS-01 (decisions 17, 18)
+8. Backend and sync on the NAS, once the Must stories work on the laptop
 
 ## Decisions
 
@@ -45,4 +46,5 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
 | 14 | Implementation never changes specs or existing tests to make them pass | Prevents an AI from "fixing" the test instead of the code |
 | 15 | Host on the owner's Synology NAS with Docker: nginx now, the backend later, in one compose file | Containers already run there; one mechanism for both phases |
 | 16 | The app lives at `https://timetracker.codeable.nl` (own subdomain, not a path) and keeps that address | localStorage and cookies are per origin: no sharing with other apps, and data is not lost by moving; DSM's reverse proxy routes by host name; the backend can use `/api` on the same origin without CORS |
-| 17 | Phase 1 is public; before the backend stores data, choose between login (phase 3 first) and VPN-only access | In phase 1 the NAS serves only static files and stores no data; once it does, it must not be open without protection |
+| 17 | The app is reachable over Tailscale (VPN) only, from the first deploy on: `timetracker.codeable.nl` points to the NAS's Tailscale address and nothing is open to the internet; no login until someone besides the owner uses the app | Only the owner uses the app, and every device does so over Tailscale (work laptop, phone, NAS); no router port to open and no login code to secure; it keeps the address of decision 16 |
+| 18 | The certificate comes from Let's Encrypt via DNS-01; if Yourhosting (DNS of `codeable.nl`) has no DNS API, DNS alias mode: a CNAME for `_acme-challenge.timetracker` to a zone at a provider with an API | HTTP-01 needs a server reachable from the internet; DNS-01 works behind the VPN and keeps the own domain; which way is checked in step 7 |
