@@ -14,6 +14,7 @@ import {
   INVALID_HOURS_MESSAGE,
   contractErrorMessage,
 } from '../settings/contractMessages.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 import { Metric } from './Metric.tsx'
 import {
   BEFORE_CONTRACT_MESSAGE,
@@ -249,7 +250,7 @@ function ExpectedMetric({
           setText(e.target.value)
           setError(undefined)
         }}
-        onBlur={() => void save()}
+        onBlur={() => void save().catch(ignoreReported)}
         onKeyDown={handleKey}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}

@@ -14,6 +14,7 @@ import {
   parseHours,
   parseSignedHours,
 } from '../domain/timeText.ts'
+import { ignoreReported } from '../storage/ignoreReported.ts'
 import {
   INVALID_HOURS_MESSAGE,
   LOCKED_MESSAGE,
@@ -85,7 +86,7 @@ export function ContractPanel({
       const today = todayIn(clock.now(), timeZone)
       setDraft(draftOf(contract ?? defaultContract(today)))
       setLocked(isLocked)
-    })()
+    })().catch(ignoreReported)
     return () => {
       current = false
     }
@@ -116,8 +117,9 @@ export function ContractPanel({
       return
     }
     setDraft(draftOf(result.value))
-    setLocked(await contracts.isLocked(result.value))
     setMessage({ kind: 'saved', text: 'Contract saved' })
+    // The save is done even if reading the lock afterwards fails.
+    void contracts.isLocked(result.value).then(setLocked).catch(ignoreReported)
   }
 
   const intro = (
@@ -133,7 +135,10 @@ export function ContractPanel({
   return (
     <section className="panel">
       {intro}
-      <form className="contract-form" onSubmit={save}>
+      <form
+        className="contract-form"
+        onSubmit={(event) => void save(event).catch(ignoreReported)}
+      >
         <div className="fields">
           <div className="field">
             <span className="lab" id={`${id}-cycle`}>
