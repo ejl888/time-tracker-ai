@@ -190,6 +190,13 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Contracts follow one another and never overlap; an entry's date decides its contract.
 - Each contract has its own balance; going to a period of an earlier contract shows that contract's balance.
 
+#### Errors
+
+- When the browser's storage can't be read or written (full, blocked or damaged), one message shows at the top of
+  every screen until you close it or the problem is gone: a save message until a save works again, a read message
+  until that data can be read. A failed save keeps the form open with what you typed, so you can try again.
+- Damaged data is never overwritten: nothing is saved until it can be read.
+
 ## 6. Reports and totals
 
 - Per **week**, **4 weeks** and **month**: worked hours, billed hours, balance.
