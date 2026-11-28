@@ -1,0 +1,12 @@
+# The time tracker on the NAS; see docs/deploy.md.
+services:
+  web:
+    image: ghcr.io/ejl888/time-tracker-ai/web:latest
+    restart: unless-stopped
+    # Only DSM's reverse proxy on the NAS itself can reach it, not the LAN.
+    ports:
+      - '127.0.0.1:8080:8080'
+    mem_limit: 64m
+    read_only: true
+    tmpfs:
+      - /tmp
