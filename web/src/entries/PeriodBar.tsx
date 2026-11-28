@@ -3,7 +3,8 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Temporal } from 'temporal-polyfill'
 import type { BillingCycle, Period } from '../domain/contracts.ts'
 import { isWithin, periodOf } from '../domain/contracts.ts'
-import { canGoBack, canGoForward, shiftPeriod } from '../domain/overview.ts'
+import { adjacentPeriod } from '../domain/overview.ts'
+import type { Slide } from './DayList.tsx'
 import { periodTitle } from './summaryMessages.ts'
 
 interface PeriodBarProps {
@@ -15,7 +16,8 @@ interface PeriodBarProps {
   /** The first period to go back to; undefined while loading. */
   first: Period | undefined
   today: Temporal.PlainDate
-  onGoTo: (period: Period) => void
+  /** `slide` is the way the days slide in; undefined for no slide. */
+  onGoTo: (period: Period, slide?: Slide) => void
 }
 
 /** Names the period shown, with buttons to go to other periods. */
@@ -30,6 +32,8 @@ export function PeriodBar({
   const { previousRef, titleRef, nextRef, focusHandlers } = useKeptFocus()
   const text = period && periodTitle(period, cycle)
   if (!menu && !period) return null
+  const previous = period && adjacentPeriod(period, cycle, first, today, -1)
+  const next = period && adjacentPeriod(period, cycle, first, today, 1)
 
   return (
     <div className="period-bar" {...focusHandlers}>
@@ -41,8 +45,8 @@ export function PeriodBar({
             className="icon-btn"
             type="button"
             aria-label={`Previous ${cycle}`}
-            disabled={!first || !canGoBack(period, first)}
-            onClick={() => onGoTo(shiftPeriod(period, cycle, -1))}
+            disabled={!previous}
+            onClick={() => previous && onGoTo(previous, 'prev')}
           >
             ‹
           </button>
@@ -61,8 +65,8 @@ export function PeriodBar({
             className="icon-btn"
             type="button"
             aria-label={`Next ${cycle}`}
-            disabled={!canGoForward(period, today)}
-            onClick={() => onGoTo(shiftPeriod(period, cycle, 1))}
+            disabled={!next}
+            onClick={() => next && onGoTo(next, 'next')}
           >
             ›
           </button>

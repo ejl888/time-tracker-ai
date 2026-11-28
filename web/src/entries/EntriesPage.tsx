@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import type { Clock } from '../domain/clock.ts'
 import type { ContractService, Period } from '../domain/contracts.ts'
 import { periodOf } from '../domain/contracts.ts'
@@ -13,6 +14,7 @@ import {
 } from '../domain/overview.ts'
 import { dayOf } from './day.ts'
 import { DayList } from './DayList.tsx'
+import type { Slide } from './DayList.tsx'
 import { OpenDay } from './OpenDay.tsx'
 import { PeriodBar } from './PeriodBar.tsx'
 import { PeriodSummary } from './PeriodSummary.tsx'
@@ -59,8 +61,10 @@ export function EntriesPage({
       : firstPeriod(contract ?? undefined, firstDate ?? undefined, today)
   const loaded = usePeriodEntries(entries, labels, period, revision)
   const prefill = usePrefill(entries, date, revision)
+  const [slide, setSlide] = useState<Slide>()
 
-  function goToPeriod(other: Period) {
+  function goToPeriod(other: Period, way?: Slide) {
+    setSlide(way)
     goTo(openDay(other, today))
     scrollToTop()
   }
@@ -92,6 +96,7 @@ export function EntriesPage({
           openDate={date}
           today={today}
           onOpen={open}
+          slide={slide}
           renderOpen={(day) => (
             <OpenDay
               key={day.date.toString()}

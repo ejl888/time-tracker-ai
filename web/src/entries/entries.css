@@ -303,3 +303,31 @@
     display: none;
   }
 }
+
+/*
+ * The days slide in after going to another period; the reduced-motion rule turns this off.
+ * html has no overflow, so the body's overflow-x goes to the viewport (where clip acts as hidden):
+ * the slide can't scroll a phone sideways and the bar stays sticky. The page itself is not
+ * clipped, so the focus outlines at its edges stay whole.
+ */
+body:has(.entries-page) {
+  overflow-x: clip;
+}
+.slide-next {
+  animation: slide-next 0.22s ease-out;
+}
+.slide-prev {
+  animation: slide-prev 0.22s ease-out;
+}
+@keyframes slide-next {
+  from {
+    transform: translateX(32px);
+    opacity: 0.2;
+  }
+}
+@keyframes slide-prev {
+  from {
+    transform: translateX(-32px);
+    opacity: 0.2;
+  }
+}

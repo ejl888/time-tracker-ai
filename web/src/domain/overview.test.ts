@@ -3,6 +3,7 @@ import { Temporal } from 'temporal-polyfill'
 import { periodOf } from './contracts.ts'
 import type { BillingCycle, Period } from './contracts.ts'
 import {
+  adjacentPeriod,
   canGoBack,
   canGoForward,
   daysShown,
@@ -339,5 +340,105 @@ describe('canGoForward', () => {
     ['a later month', '2027-01-01', '2026-12-31', false],
   ])('%s', (_name, month, today, expected) => {
     expect(canGoForward(monthOf(month), date(today))).toBe(expected)
+  })
+})
+
+describe('adjacentPeriod', () => {
+  const firstWeek = weekOf('2026-11-02')
+  const firstMonth = monthOf('2026-09-15')
+
+  /** The start of the adjacent period, or undefined when there is none. */
+  const adjacentStart = (
+    period: Period,
+    cycle: BillingCycle,
+    first: Period | undefined,
+    today: string,
+    step: -1 | 1,
+  ) => adjacentPeriod(period, cycle, first, date(today), step)?.start.toString()
+
+  test.each<[string, string, -1 | 1, string]>([
+    ['the previous week', '2026-11-18', -1, '2026-11-09'],
+    ['the next week', '2026-11-11', 1, '2026-11-16'],
+  ])('goes to %s', (_name, week, step, expected) => {
+    expect(
+      adjacentStart(weekOf(week), 'week', firstWeek, '2026-11-25', step),
+    ).toBe(expected)
+  })
+
+  test('goes over the year boundary from week 1 to week 53 and back', () => {
+    const back = adjacentPeriod(
+      weekOf('2027-01-06'),
+      'week',
+      firstWeek,
+      date('2027-01-06'),
+      -1,
+    )
+
+    expect(back && describePeriod(back)).toEqual({
+      start: '2026-12-28',
+      end: '2027-01-03',
+      week: 53,
+    })
+    expect(
+      adjacentStart(weekOf('2026-12-28'), 'week', firstWeek, '2027-01-06', 1),
+    ).toBe('2027-01-04')
+  })
+
+  test.each<[string, string, -1 | 1, string]>([
+    ['the previous month', '2026-11-18', -1, '2026-10-01'],
+    ['the next month', '2026-10-18', 1, '2026-11-01'],
+    ['December from January', '2027-01-06', -1, '2026-12-01'],
+    ['January from December', '2026-12-31', 1, '2027-01-01'],
+  ])('goes to %s', (_name, month, step, expected) => {
+    expect(
+      adjacentStart(monthOf(month), 'month', firstMonth, '2027-01-06', step),
+    ).toBe(expected)
+  })
+
+  test('is a whole month', () => {
+    const next = adjacentPeriod(
+      monthOf('2026-01-31'),
+      'month',
+      monthOf('2026-01-01'),
+      date('2026-11-25'),
+      1,
+    )
+
+    expect(next && describePeriod(next)).toEqual(
+      describePeriod(monthOf('2026-02-01')),
+    )
+  })
+
+  test('is undefined going back from the first period', () => {
+    expect(
+      adjacentStart(firstWeek, 'week', firstWeek, '2026-11-25', -1),
+    ).toBeUndefined()
+    expect(
+      adjacentStart(firstMonth, 'month', firstMonth, '2026-11-25', -1),
+    ).toBeUndefined()
+  })
+
+  test('is undefined going forward from the current period', () => {
+    expect(
+      adjacentStart(weekOf('2026-11-25'), 'week', firstWeek, '2026-11-25', 1),
+    ).toBeUndefined()
+    expect(
+      adjacentStart(
+        monthOf('2026-11-25'),
+        'month',
+        firstMonth,
+        '2026-11-30',
+        1,
+      ),
+    ).toBeUndefined()
+  })
+
+  test('can go forward but not back while the first period is loading', () => {
+    expect(
+      adjacentStart(weekOf('2026-11-18'), 'week', undefined, '2026-11-25', -1),
+    ).toBeUndefined()
+    expect(
+      adjacentStart(weekOf('2026-11-18'), 'week', undefined, '2026-11-25', 1),
+    ).toBe('2026-11-23')
   })
 })
