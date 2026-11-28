@@ -7,6 +7,7 @@ import type { EntryService } from '../domain/entries.ts'
 import { todayIn } from '../domain/entries.ts'
 import type { LabelService } from '../domain/labels.ts'
 import {
+  adjacentPeriod,
   daysShown,
   firstPeriod,
   openDay,
@@ -14,16 +15,18 @@ import {
 } from '../domain/overview.ts'
 import { dayOf } from './day.ts'
 import { DayList } from './DayList.tsx'
-import type { Slide } from './DayList.tsx'
 import { OpenDay } from './OpenDay.tsx'
 import { PeriodBar } from './PeriodBar.tsx'
 import { PeriodSummary } from './PeriodSummary.tsx'
+import type { Slide } from './swipe.ts'
+import { slideOf } from './swipe.ts'
 import {
   useContract,
   useFirstDate,
   usePeriodEntries,
   usePrefill,
 } from './useOverview.ts'
+import { useSwipe } from './useSwipe.ts'
 import { editorOf, focusesAddRow, useView } from './useView.ts'
 import { scrollToTop } from '../scrollToTop.ts'
 import '../sticky.css'
@@ -69,8 +72,13 @@ export function EntriesPage({
     scrollToTop()
   }
 
+  const swipe = useSwipe((step) => {
+    const other = period && adjacentPeriod(period, cycle, first, today, step)
+    if (other) goToPeriod(other, slideOf(step))
+  })
+
   return (
-    <section className="entries-page">
+    <section className="entries-page" {...swipe}>
       <div className="sticky-top">
         <PeriodBar
           menu={menu}

@@ -4,7 +4,8 @@ import type { Temporal } from 'temporal-polyfill'
 import type { BillingCycle, Period } from '../domain/contracts.ts'
 import { isWithin, periodOf } from '../domain/contracts.ts'
 import { adjacentPeriod } from '../domain/overview.ts'
-import type { Slide } from './DayList.tsx'
+import type { Slide } from './swipe.ts'
+import { slideOf } from './swipe.ts'
 import { periodTitle } from './summaryMessages.ts'
 
 interface PeriodBarProps {
@@ -46,7 +47,7 @@ export function PeriodBar({
             type="button"
             aria-label={`Previous ${cycle}`}
             disabled={!previous}
-            onClick={() => previous && onGoTo(previous, 'prev')}
+            onClick={() => previous && onGoTo(previous, slideOf(-1))}
           >
             ‹
           </button>
@@ -66,7 +67,7 @@ export function PeriodBar({
             type="button"
             aria-label={`Next ${cycle}`}
             disabled={!next}
-            onClick={() => next && onGoTo(next, 'next')}
+            onClick={() => next && onGoTo(next, slideOf(1))}
           >
             ›
           </button>

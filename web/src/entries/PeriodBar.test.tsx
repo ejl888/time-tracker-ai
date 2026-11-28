@@ -1,7 +1,14 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Temporal } from 'temporal-polyfill'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { fixedClock } from '../domain/clock.ts'
 import {
   type ContractFields,
@@ -843,4 +850,405 @@ test('the list is replaced when going to another period, but not when opening an
   await click(user, 'Next week')
   await week47()
   expect(dayList()).not.toBe(previous)
+})
+
+// Swiping (US-19)
+
+interface Swipe {
+  /** How far the finger moves to the right; negative is to the left. */
+  dx: number
+  /** How far it moves down. */
+  dy?: number
+  /** How long the touch lasts. */
+  ms?: number
+  /** How many fingers touch at the start. */
+  fingers?: number
+}
+
+/** Touches the element at (200, 300) and lifts the finger after moving it, with `Date.now` under control. */
+function swipe(target: Element, { dx, dy = 0, ms = 200, fingers = 1 }: Swipe) {
+  const start = { clientX: 200, clientY: 300 }
+  const others = Array.from({ length: fingers - 1 }, (_, index) => ({
+    clientX: 260 + index * 40,
+    clientY: 300,
+  }))
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+  try {
+    fireEvent.touchStart(target, {
+      touches: [start, ...others],
+      changedTouches: [start],
+    })
+    now.mockReturnValue(10_000 + ms)
+    fireEvent.touchEnd(target, {
+      touches: others,
+      changedTouches: [{ clientX: 200 + dx, clientY: 300 + dy }],
+    })
+  } finally {
+    now.mockRestore()
+  }
+}
+
+const swipeLeft = (target: Element) => swipe(target, { dx: -120 })
+const swipeRight = (target: Element) => swipe(target, { dx: 120 })
+
+/** The period bar, to swipe on. */
+function periodBar() {
+  return bar().getByRole('heading', { level: 2 })
+}
+
+/** A collapsed day, e.g. "Monday 16 November", to swipe on. */
+function collapsedDay(name: string) {
+  return screen.getByRole('region', { name })
+}
+
+/** Scrolls the page down, and back to the top after the test. */
+function scrollDown() {
+  document.documentElement.scrollTop = 300
+  onTestFinished(() => {
+    document.documentElement.scrollTop = 0
+  })
+}
+
+/** Checks that the page still shows week 47 as loaded, without a slide or a scroll. */
+async function stillWeek47() {
+  await week47()
+  expect(dayList()).not.toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+  expect(document.documentElement.scrollTop).toBe(300)
+}
+
+test('a swipe to the right goes to the previous week and to the left to the next one', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+
+  scrollDown()
+  swipeRight(collapsedDay('Monday 16 November'))
+  await week46()
+  expect(dayList()).toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+  expect(document.documentElement.scrollTop).toBe(0)
+
+  swipeRight(periodBar())
+  await week45()
+  expect(dayList()).toHaveClass('slide-prev')
+
+  scrollDown()
+  swipeLeft(collapsedDay('Monday 2 November'))
+  await week46()
+  expect(dayList()).toHaveClass('slide-next')
+  expect(dayList()).not.toHaveClass('slide-prev')
+  expect(document.documentElement.scrollTop).toBe(0)
+
+  swipeLeft(periodBar())
+  await week47()
+  expect(dayList()).toHaveClass('slide-next')
+})
+
+test('a swipe goes to the previous month', async () => {
+  await renderPage({ contract: monthly })
+  await waitForEnabled('Previous month')
+
+  swipeRight(periodBar())
+
+  await waitForPeriod(
+    'October 2026',
+    'Monthly billing period',
+    'Friday 30 October 2026',
+  )
+  expect(dayList()).toHaveClass('slide-prev')
+})
+
+test('a swipe of less than 60px does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  swipe(collapsedDay('Monday 16 November'), { dx: 59 })
+
+  await stillWeek47()
+})
+
+test('a swipe of 700ms or more does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  swipe(collapsedDay('Monday 16 November'), { dx: 120, ms: 700 })
+
+  await stillWeek47()
+})
+
+test('a swipe that is too steep does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  swipe(collapsedDay('Monday 16 November'), { dx: 90, dy: 61 })
+
+  await stillWeek47()
+})
+
+test('a swipe with two fingers does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  swipe(collapsedDay('Monday 16 November'), { dx: 120, fingers: 2 })
+
+  await stillWeek47()
+})
+
+test('a swipe that starts in the add row does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  const row = await findAddRow()
+  scrollDown()
+
+  swipeRight(row.getByRole('combobox', { name: 'Description' }))
+  swipeRight(screen.getByRole('form', { name: 'Add entry' }))
+
+  await stillWeek47()
+})
+
+test('a swipe that starts in the editor does nothing and keeps it open', async () => {
+  const { user } = await renderPage({
+    contract: weekly,
+    entryDates: ['2026-11-18'],
+  })
+  await week47()
+  await waitForEnabled('Previous week')
+  const editor = await openEditor(user)
+  scrollDown()
+
+  swipeRight(editor.getByRole('combobox', { name: 'Description' }))
+  swipeRight(screen.getByRole('form', { name: 'Edit entry' }))
+
+  await stillWeek47()
+  expect(screen.getByRole('form', { name: 'Edit entry' })).toBeInTheDocument()
+})
+
+test('a swipe outside the editor closes it', async () => {
+  const { user } = await renderPage({
+    contract: weekly,
+    entryDates: ['2026-11-18'],
+  })
+  await week47()
+  await waitForEnabled('Previous week')
+  const editor = await openEditor(user)
+  await user.type(
+    editor.getByRole('combobox', { name: 'Description' }),
+    'Not saved',
+  )
+
+  swipeRight(periodBar())
+
+  await week46()
+  expect(
+    screen.queryByRole('form', { name: 'Edit entry' }),
+  ).not.toBeInTheDocument()
+  swipeLeft(periodBar())
+  await week47()
+  expect(
+    await screen.findByRole('button', { name: /^09:00–10:00/ }),
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('form', { name: 'Edit entry' }),
+  ).not.toBeInTheDocument()
+  expect(screen.queryByText(/Not saved/)).not.toBeInTheDocument()
+})
+
+test('a swipe to the left in the current week does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  swipeLeft(collapsedDay('Monday 16 November'))
+
+  await stillWeek47()
+})
+
+test('a swipe to the right in the first week does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  swipeRight(periodBar())
+  await week46()
+  swipeRight(periodBar())
+  await week45()
+  const list = dayList()
+  scrollDown()
+
+  swipeRight(collapsedDay('Monday 2 November'))
+
+  await week45()
+  expect(dayList()).toBe(list)
+  expect(document.documentElement.scrollTop).toBe(300)
+})
+
+test('dragging with a mouse does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+
+  const day = collapsedDay('Tuesday 17 November')
+  fireEvent.mouseDown(day, { clientX: 300, clientY: 300 })
+  fireEvent.mouseMove(day, { clientX: 100, clientY: 300 })
+  fireEvent.mouseUp(day, { clientX: 100, clientY: 300 })
+  fireEvent.mouseDown(periodBar(), { clientX: 100, clientY: 300 })
+  fireEvent.mouseUp(periodBar(), { clientX: 300, clientY: 300 })
+
+  await week47()
+  expect(dayList()).not.toHaveClass('slide-prev')
+  expect(dayList()).not.toHaveClass('slide-next')
+})
+
+test('a swipe saves the expected hours that were being typed', async () => {
+  const { user, contracts, contract } = await renderPage({ contract: weekly })
+  const field = () => screen.findByRole('textbox', { name: 'Expected' })
+  await week47()
+  await waitForEnabled('Previous week')
+  swipeRight(periodBar())
+  await week46()
+
+  await user.type(await field(), '30')
+  expect(await field()).toHaveFocus()
+  swipeLeft(collapsedDay('Monday 9 November'))
+  await week47()
+
+  await waitFor(async () => {
+    expect(await contracts.expectedFor(contract!, '2026-11-09')).toBe(30 * 60)
+  })
+  await user.type(await field(), '20')
+  swipeRight(periodBar())
+  await week46()
+  await waitFor(async () => {
+    expect(await contracts.expectedFor(contract!, '2026-11-16')).toBe(20 * 60)
+  })
+  expect(await field()).toHaveValue('30:00')
+  await click(user, 'Next week')
+  await week47()
+  expect(await field()).toHaveValue('20:00')
+})
+
+/** Stubs `window.visualViewport` with this zoom, until the end of the test. */
+function zoom(scale: number) {
+  vi.stubGlobal('visualViewport', { scale })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+test('a swipe does nothing while the page is zoomed in', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  zoom(1.5)
+  scrollDown()
+
+  swipeRight(collapsedDay('Monday 16 November'))
+  swipeRight(periodBar())
+
+  await stillWeek47()
+})
+
+test('a swipe works when the page is not zoomed in', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  expect(window.visualViewport).toBeUndefined()
+  swipeRight(periodBar())
+  await week46()
+
+  zoom(1)
+  swipeRight(collapsedDay('Monday 9 November'))
+  await week45()
+})
+
+test('a second finger that lands during the swipe cancels it', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+  const day = collapsedDay('Monday 16 November')
+  const first = { clientX: 200, clientY: 300 }
+  const second = { clientX: 260, clientY: 300 }
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+  onTestFinished(() => {
+    now.mockRestore()
+  })
+
+  fireEvent.touchStart(day, { touches: [first], changedTouches: [first] })
+  now.mockReturnValue(10_100)
+  fireEvent.touchStart(day, {
+    touches: [first, second],
+    changedTouches: [second],
+  })
+  now.mockReturnValue(10_200)
+  fireEvent.touchEnd(day, {
+    touches: [second],
+    changedTouches: [{ clientX: 320, clientY: 300 }],
+  })
+  fireEvent.touchEnd(day, {
+    touches: [],
+    changedTouches: [{ clientX: 380, clientY: 300 }],
+  })
+
+  await stillWeek47()
+})
+
+test('lifting one of two fingers does nothing', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+  const day = collapsedDay('Monday 16 November')
+  const first = { clientX: 200, clientY: 300 }
+  const second = { clientX: 260, clientY: 300 }
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+  onTestFinished(() => {
+    now.mockRestore()
+  })
+
+  fireEvent.touchStart(day, {
+    touches: [first, second],
+    changedTouches: [first, second],
+  })
+  now.mockReturnValue(10_200)
+  fireEvent.touchEnd(day, {
+    touches: [second],
+    changedTouches: [{ clientX: 320, clientY: 300 }],
+  })
+
+  await stillWeek47()
+})
+
+test('a touch that is cancelled does nothing when it ends', async () => {
+  await renderPage({ contract: weekly })
+  await week47()
+  await waitForEnabled('Previous week')
+  scrollDown()
+  const day = collapsedDay('Monday 16 November')
+  const start = { clientX: 200, clientY: 300 }
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+  onTestFinished(() => {
+    now.mockRestore()
+  })
+
+  fireEvent.touchStart(day, { touches: [start], changedTouches: [start] })
+  now.mockReturnValue(10_200)
+  fireEvent.touchCancel(day, { touches: [], changedTouches: [start] })
+  fireEvent.touchEnd(day, {
+    touches: [],
+    changedTouches: [{ clientX: 320, clientY: 300 }],
+  })
+
+  await stillWeek47()
 })
