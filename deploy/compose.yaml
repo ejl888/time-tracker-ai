@@ -1,4 +1,4 @@
-# The time tracker on the NAS; see docs/deploy.md.
+# The time tracker on the NAS; see docs/deploy.md. Needs a .env next to this file with POSTGRES_PASSWORD.
 services:
   web:
     image: ghcr.io/ejl888/time-tracker-ai/web:latest
@@ -10,3 +10,46 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+  # Reached only through web's /api/; no ports of its own.
+  backend:
+    image: ghcr.io/ejl888/time-tracker-ai/backend:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/timetracker
+      SPRING_DATASOURCE_USERNAME: timetracker
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    mem_limit: 320m
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Spring's graceful shutdown waits up to 30 s for requests in progress; Docker would kill it after 10 s.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8081/actuator/health']
+      interval: 30s
+      start_period: 60s
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: timetracker
+      POSTGRES_USER: timetracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # The defaults (128 MB shared buffers, 100 connections) don't fit the memory limit; the backend uses 10 connections.
+    command: ['postgres', '-c', 'shared_buffers=32MB', '-c', 'max_connections=20']
+    mem_limit: 128m
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during its first start PostgreSQL runs a temporary server on the Unix socket only.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U timetracker -d timetracker']
+      interval: 10s
+      start_period: 30s
+
+volumes:
+  db-data:
