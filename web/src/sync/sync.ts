@@ -1,10 +1,12 @@
 import type { BaseRecord } from '../domain/records.ts'
-import { isReported } from '../storage/ignoreReported.ts'
+import { isReported, markReported } from '../storage/ignoreReported.ts'
+import type { StorageStatus } from '../storage/storageStatus.ts'
 import { BackendError } from './backend.ts'
-import type { BackendClient, ChangesPage } from './backend.ts'
+import type { BackendClient, BackendFailure, ChangesPage } from './backend.ts'
 import type { Kind, RecordOfKind, Repositories } from './kinds.ts'
-import { createSyncQueue } from './queue.ts'
+import { DamagedQueueError, QUEUE_KEY, createSyncQueue } from './queue.ts'
 import { createRetry, globalTimers } from './retry.ts'
+import { createSyncStatus } from './status.ts'
 import type { Timers } from './retry.ts'
 
 export type { Timers } from './retry.ts'
@@ -28,6 +30,12 @@ export interface Sync {
   idle(): Promise<void>
   /** Cancels a waiting retry, and the one a running cycle would schedule, until the next `syncNow`. */
   stop(): void
+  /** How many changes the backend refused since the last `dismissRefused`. */
+  refused(): number
+  /** Sets the count of refused changes back to 0. */
+  dismissRefused(): void
+  /** Calls the listener whenever the status changes; returns a function that stops it. */
+  subscribe(listener: () => void): () => void
 }
 
 export interface SyncOptions {
@@ -38,6 +46,8 @@ export interface SyncOptions {
   repositories: Repositories
   /** The timers for the retries; the global ones by default. */
   timers?: Timers
+  /** Where a damaged queue is reported, under its own key; not reported by default. */
+  storageStatus?: StorageStatus
 }
 
 /**
@@ -56,8 +66,8 @@ function stopped(error: unknown): void {
   console.error('Sync stopped', error)
 }
 
-function isUnreachable(error: unknown): boolean {
-  return error instanceof BackendError && error.reason === 'unreachable'
+function failedFor(reason: BackendFailure, error: unknown): boolean {
+  return error instanceof BackendError && error.reason === reason
 }
 
 /**
@@ -69,6 +79,7 @@ export function createSync({
   storage,
   repositories,
   timers = globalTimers,
+  storageStatus,
 }: SyncOptions): Sync {
   const queue = createSyncQueue(storage)
   const retry = createRetry(timers, () => void syncNow())
@@ -76,6 +87,18 @@ export function createSync({
   let next: Promise<void> | undefined
   /** Whether `stop` was called since the last `syncNow`. */
   let stopping = false
+  const status = createSyncStatus()
+
+  /**
+   * Reports a damaged queue to the storage status, like a repository reports damaged records, and marks it reported.
+   * Returns whether the error was a damaged queue.
+   */
+  function reportedDamage(error: unknown): boolean {
+    if (!(error instanceof DamagedQueueError)) return false
+    storageStatus?.fail('damaged', QUEUE_KEY)
+    markReported(error)
+    return true
+  }
 
   /**
    * The first sync of a browser (no sequence stored) puts every local record in the queue, deleted ones too, so the
@@ -103,9 +126,20 @@ export function createSync({
     storage.setItem(FIRST_SYNC_KEY, 'true')
   }
 
+  /**
+   * Sends the queued changes in order. A change the backend refuses is dropped and counted: sending it again won't
+   * help, and the record stays as it is on the device. An unreachable backend stops the cycle with the rest queued.
+   */
   async function send(): Promise<void> {
     for (const change of queue.all()) {
-      await backend.put(change.kind, change.record)
+      try {
+        await backend.put(change.kind, change.record)
+      } catch (error) {
+        if (!failedFor('refused', error)) throw error
+        status.refuse()
+      }
+      // The backend answered, so a failure after this change is retried after the shortest wait again.
+      retry.reset()
       queue.remove(change)
     }
   }
@@ -144,7 +178,8 @@ export function createSync({
       await fetchChanges()
       retry.reset()
     } catch (error) {
-      if (isUnreachable(error) && !stopping) retry.schedule()
+      if (failedFor('unreachable', error) && !stopping) retry.schedule()
+      reportedDamage(error)
       stopped(error)
     }
   }
@@ -171,7 +206,13 @@ export function createSync({
 
   return {
     changed(kind, record) {
-      queue.add({ kind, record })
+      try {
+        queue.add({ kind, record })
+      } catch (error) {
+        // The record is stored locally; the damaged queue is reported and left as it is.
+        if (reportedDamage(error)) return
+        throw error
+      }
       void syncNow()
     },
     syncNow,
@@ -182,5 +223,8 @@ export function createSync({
       stopping = true
       retry.cancel()
     },
+    refused: status.refused,
+    dismissRefused: status.dismissRefused,
+    subscribe: status.subscribe,
   }
 }
