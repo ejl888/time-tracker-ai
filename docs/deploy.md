@@ -1,12 +1,18 @@
 # Deploy to the NAS
 
-The web app runs on the owner's Synology NAS (DS1819+) at `https://timetracker.codeable.nl`, reachable over Tailscale
-only (roadmap decisions 15–18). GitHub Actions builds the image for `linux/amd64` and publishes it to GHCR from `main`;
-the NAS pulls it.
+The time tracker runs on the owner's Synology NAS (DS1819+) at `https://timetracker.codeable.nl`, reachable over
+Tailscale only (roadmap decisions 15–18). GitHub Actions builds the images for `linux/amd64` and publishes them to
+GHCR from `main`; the NAS pulls them.
 
 ```
-device ── Tailscale ──▶ NAS: DSM reverse proxy (HTTPS, access profile) ──▶ 127.0.0.1:8080 ──▶ web container (nginx)
+device ── Tailscale ──▶ NAS: DSM reverse proxy (HTTPS, access profile) ──▶ 127.0.0.1:8080 ──▶ web (nginx)
+                                                                                    │ /api/
+                                                                                    ▼
+                                                                     backend (Spring Boot) ──▶ db (PostgreSQL)
 ```
+
+Only `web` has a port on the NAS. `backend` and `db` are reachable inside the compose project only; the backend's
+health check on port 8081 is never forwarded.
 
 The router forwards 80 and 443 to the NAS for the business website, so DSM's reverse proxy is reachable from the
 internet. The time tracker's rule only lets Tailscale addresses (`100.64.0.0/10`) through; that, not DNS, keeps it
@@ -14,8 +20,9 @@ private.
 
 ## One-time setup
 
-1. **GHCR package public.** After the first publish from `main`: GitHub → profile → Packages →
-   `time-tracker-ai/web` → Package settings → Change visibility → Public. The NAS then pulls without logging in.
+1. **GHCR packages public.** After the first publish from `main`: GitHub → profile → Packages →
+   `time-tracker-ai/web` → Package settings → Change visibility → Public; the same for `time-tracker-ai/backend`.
+   The NAS then pulls without logging in.
 2. **Tailscale in TUN mode, also after a reboot.** In userspace mode, traffic over Tailscale reaches DSM as
    `127.0.0.1` and the access profile below would block the owner too. DSM falls back to userspace mode on every
    reboot, so a boot task sets it again: Control Panel → Task Scheduler → Create → Triggered Task → User-defined script,
@@ -31,7 +38,8 @@ private.
 3. **Port 8080 free.** Over SSH: `sudo netstat -tlnp | grep ':8080 '` shows nothing. If it is taken, change the host
    port in `deploy/compose.yaml` (`127.0.0.1:<port>:8080`) and in step 5.
 4. **Container project.** Container Manager → Project → Create: name `timetracker`, path e.g.
-   `/volume1/docker/timetracker`, source: upload `deploy/compose.yaml`. Build and start.
+   `/volume1/docker/timetracker`, source: upload `deploy/compose.yaml`. Before building, create the database password
+   (see [Adding the backend](#adding-the-backend)). Build and start.
 5. **Reverse proxy rule.** Control Panel → Login Portal → Advanced → Reverse Proxy → Create:
    - source: HTTPS, host name `timetracker.codeable.nl`, port 443;
    - destination: HTTP, `localhost`, port 8080;
@@ -124,6 +132,40 @@ private.
       `curl -s -o /dev/null -w '%{http_code}\n' https://timetracker.codeable.nl/healthz` prints `200` without `-k`.
       Test 6's check from outside still prints `403`.
 
+## Adding the backend
+
+Once, when the compose file first has `backend` and `db` (step 8 of the roadmap). Over SSH in the project folder
+(`/volume1/docker/timetracker`):
+
+1. **Password.** PostgreSQL's password lives in `.env` next to `compose.yaml`, readable by root only, never in git:
+   ```sh
+   sudo sh -c 'umask 077; printf "POSTGRES_PASSWORD=%s\n" "$(openssl rand -base64 24)" > .env'
+   ```
+   PostgreSQL only reads it when the database is created on the first start; changing `.env` later doesn't change
+   the password of an existing database.
+2. **Compose file.** Replace `compose.yaml` in the project folder with the new `deploy/compose.yaml` (File Station),
+   then, over SSH rather than Container Manager's buttons:
+   ```sh
+   sudo docker compose pull && sudo docker compose up -d
+   ```
+3. **Check.** `sudo docker compose ps` shows `db` and `backend` as `healthy` and `web` as `Up`. From a device with
+   Tailscale on:
+   ```sh
+   curl -s https://timetracker.codeable.nl/api/
+   ```
+   prints the backend's JSON (`"title":"Not Found"`), not nginx's 502 page; `https://timetracker.codeable.nl` still
+   opens the app.
+4. **Measure memory** (decision 22): right after the start and again after a few minutes,
+   ```sh
+   sudo docker stats --no-stream
+   ```
+   On the laptop the backend used about 165 MB of its 320 MB, the database about 40 MB of 128 MB and nginx about
+   11 MB of 64 MB. If the NAS shows a container close to its limit, or far below it, the limits are adjusted in a
+   follow-up PR.
+
+The database lives in the Docker volume `timetracker_db-data`; a nightly `pg_dump` for Hyper Backup follows in a
+later PR.
+
 ## Updating
 
 After a merge to `main` the new image is in GHCR within a few minutes. On the NAS, over SSH in the project folder:
@@ -141,4 +183,10 @@ From the repo root, for the NAS's platform:
 ```sh
 docker buildx build --platform linux/amd64 --load -t timetracker-web web
 docker run --rm -p 8080:8080 timetracker-web
+docker buildx build --platform linux/amd64 --load -t timetracker-backend backend
 ```
+
+The backend needs a database; `./mvnw spring-boot:test-run` in `backend/` runs it against a PostgreSQL container
+instead. To try the whole stack, build both images natively (without `--platform`, which emulates amd64 and distorts
+memory use) under the names in `deploy/compose.yaml`, and run
+`docker compose -f deploy/compose.yaml --env-file <a .env outside the repo> -p tt-local up -d --pull never`.
