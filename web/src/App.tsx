@@ -7,6 +7,7 @@ import { scrollToTop } from './scrollToTop.ts'
 import { createServices } from './services.ts'
 import { SettingsPage } from './settings/SettingsPage.tsx'
 import { StorageAlert } from './StorageAlert.tsx'
+import { startSyncTriggers } from './sync/triggers.ts'
 
 type Screen = 'entries' | 'settings'
 
@@ -25,9 +26,14 @@ function App() {
   const [active, setActive] = useState<Screen>('entries')
   const [focusMenu, setFocusMenu] = useState(false)
 
-  // Catch up with the other devices when the app starts.
+  // Catch up with the other devices when the app starts, comes back online or comes to the foreground.
   useEffect(() => {
+    const stopTriggers = startSyncTriggers(app.sync, window)
     void app.sync.syncNow()
+    return () => {
+      stopTriggers()
+      app.sync.stop()
+    }
   }, [app])
 
   function goTo(screen: Screen) {

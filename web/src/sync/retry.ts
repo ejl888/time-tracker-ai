@@ -1,0 +1,48 @@
+/** The timers the retries are scheduled with; the global ones by default. */
+export interface Timers {
+  setTimeout(callback: () => void, ms: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
+export const globalTimers: Timers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) =>
+    clearTimeout(handle as ReturnType<typeof setTimeout>),
+}
+
+/** The wait before the first retry after the backend could not be reached; it doubles up to the longest. */
+const FIRST_RETRY_MS = 5_000
+const LONGEST_RETRY_MS = 60_000
+
+/**
+ * Retries a cycle that could not reach the backend: after 5 s, then each wait doubles up to 60 s. A cycle that
+ * succeeds cancels a waiting retry and the next failure starts at 5 s again.
+ */
+export function createRetry(timers: Timers, syncNow: () => void) {
+  let handle: unknown
+  let wait = FIRST_RETRY_MS
+
+  function cancel(): void {
+    if (handle === undefined) return
+    timers.clearTimeout(handle)
+    handle = undefined
+  }
+
+  return {
+    cancel,
+    /** A cycle succeeded: no retry is needed. */
+    reset() {
+      cancel()
+      wait = FIRST_RETRY_MS
+    },
+    /** A cycle could not reach the backend: try again after the next wait. */
+    schedule() {
+      cancel()
+      handle = timers.setTimeout(() => {
+        handle = undefined
+        syncNow()
+      }, wait)
+      wait = Math.min(wait * 2, LONGEST_RETRY_MS)
+    },
+  }
+}

@@ -13,10 +13,13 @@ import type {
   ExpectedHours,
   Label,
 } from '../../src/domain/records.ts'
+import type { BaseRecord } from '../../src/domain/records.ts'
 import { InMemoryRepository } from '../../src/domain/repository.ts'
-import type { Repositories } from '../../src/sync/kinds.ts'
+import { BackendError } from '../../src/sync/backend.ts'
+import type { BackendClient, ChangesPage } from '../../src/sync/backend.ts'
+import type { Kind, Repositories } from '../../src/sync/kinds.ts'
 import { createSync } from '../../src/sync/sync.ts'
-import type { Sync } from '../../src/sync/sync.ts'
+import type { Sync, Timers } from '../../src/sync/sync.ts'
 import { SyncingRepository } from '../../src/sync/syncingRepository.ts'
 import { FakeBackend } from './fakeBackend.ts'
 import { memoryStorage } from './memoryStorage.ts'
@@ -27,6 +30,41 @@ export type DeviceName = 'laptop' | 'phone'
 const NOW = Temporal.ZonedDateTime.from(
   '2026-11-30T12:00:00[Europe/Amsterdam]',
 ).toInstant()
+
+/**
+ * The device's way to the backend. Offline, every request fails as unreachable, the way the app sees it when the
+ * network is gone or the backend is down.
+ */
+class Connection implements BackendClient {
+  online = true
+  private readonly backend: BackendClient
+
+  constructor(backend: BackendClient) {
+    this.backend = backend
+  }
+
+  async put(kind: Kind, record: BaseRecord): Promise<void> {
+    this.reach()
+    await this.backend.put(kind, record)
+  }
+
+  async changes(since: number): Promise<ChangesPage> {
+    this.reach()
+    return this.backend.changes(since)
+  }
+
+  private reach(): void {
+    if (!this.online) {
+      throw new BackendError('unreachable', new TypeError('Failed to fetch'))
+    }
+  }
+}
+
+/** Retries never fire on their own in the specs: the steps say when a device syncs. */
+const NO_RETRY: Timers = {
+  setTimeout: () => undefined,
+  clearTimeout: () => {},
+}
 
 /**
  * A device running the web app: its own records and localStorage, the real services on syncing repositories, and
@@ -44,17 +82,59 @@ export class Device {
   /** The device's localStorage, for the sync queue and sequence. */
   readonly storage = memoryStorage()
   readonly clock: Clock = fixedClock(NOW)
-  readonly sync: Sync
-  readonly labelService: LabelService
-  readonly entryService: EntryService
-  readonly contractService: ContractService
+  private readonly connection: Connection
+  /** Whether the app runs on the device; a closed app does nothing until it is opened again. */
+  appOpen = true
+  sync!: Sync
+  labelService!: LabelService
+  entryService!: EntryService
+  contractService!: ContractService
 
   constructor(name: DeviceName, backend: FakeBackend) {
     this.name = name
+    this.connection = new Connection(backend)
+    this.start()
+  }
+
+  get online(): boolean {
+    return this.connection.online
+  }
+
+  /** The network is gone: the backend can't be reached. */
+  goOffline(): void {
+    this.connection.online = false
+  }
+
+  /** The network is back; the app's `online` trigger syncs, like the browser's `online` event. */
+  async goOnline(): Promise<void> {
+    this.connection.online = true
+    await this.sync.syncNow()
+  }
+
+  /** The app is closed: its sync and services are gone; its records and localStorage stay. */
+  closeApp(): void {
+    this.appOpen = false
+  }
+
+  /** The app opens: new services and sync on the same records and localStorage, and a sync at start, like App. */
+  async openApp(): Promise<void> {
+    this.start()
+    this.appOpen = true
+    await this.sync.syncNow()
+  }
+
+  /** Whether the stand-in for the "changed" event reaches the device: online and the app open. */
+  receivesChangedEvents(): boolean {
+    return this.online && this.appOpen
+  }
+
+  /** Sets up the sync and the services the way services.ts does when the app starts. */
+  private start(): void {
     this.sync = createSync({
-      backend,
+      backend: this.connection,
       storage: this.storage,
       repositories: this.repositories,
+      timers: NO_RETRY,
     })
     const { label, entry, contract, expectedHours } = this.repositories
     // One syncing entries repository, shared by both services, as in services.ts.
@@ -99,8 +179,8 @@ export class Devices {
 
   /**
    * Does something on the device and waits until its sync is done. When a change reached the backend, every other
-   * device syncs: this stands in for the backend's "changed" event until it exists (PR 5), like in the backend's
-   * own steps.
+   * device that is online with the app open syncs: this stands in for the backend's "changed" event until it exists
+   * (PR 5), like in the backend's own steps.
    */
   async on<R>(device: Device, action: () => Promise<R>): Promise<R> {
     const before = this.backend.sequence
@@ -108,7 +188,9 @@ export class Devices {
     await device.sync.idle()
     if (this.backend.sequence > before) {
       for (const other of this.all()) {
-        if (other !== device) await other.sync.syncNow()
+        if (other !== device && other.receivesChangedEvents()) {
+          await other.sync.syncNow()
+        }
       }
     }
     return result
