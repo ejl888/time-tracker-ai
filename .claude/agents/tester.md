@@ -32,9 +32,9 @@ The coordinator gives you the scenario (feature file and scenario name) or the U
 ## Backend (`backend/`)
 
 - Cucumber-JVM step definitions and JUnit tests go in `backend/src/test/java`, in the package of the feature they
-  test. Assert with AssertJ. The backend runs only the features listed by path in
-  `backend/src/test/resources/junit-platform.properties` (`cucumber.features`), because Cucumber-JVM fails on
-  undefined steps; add a feature there when the plan assigns it to the backend.
+  test. Assert with AssertJ. The backend runs only the features (or `feature:line` scenarios) listed in
+  `FEATURES_PROPERTY_NAME` on the suite class `backend/src/test/java/nl/codeable/timetracker/sync/CucumberTest`,
+  because Cucumber-JVM fails on undefined steps; add a scenario there when you write its steps.
 - Scenarios and API behaviour run against the real application: `@SpringBootTest` with a PostgreSQL Testcontainer.
   Controller details (validation, status codes, `ProblemDetail`) use `@WebMvcTest` slices.
 - Reuse existing steps; a scenario shared with the web app keeps its step texts exactly as in the feature file.
