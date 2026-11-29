@@ -44,14 +44,91 @@ public class SyncSteps {
 
     @Given("the laptop and the phone are connected to the backend")
     public void theLaptopAndThePhoneAreConnectedToTheBackend() {
-        devices.all().forEach(TestDevice::connect);
+        devices.all().forEach(device -> reached(device, device.connect()));
     }
 
     @When("I add the label {string} on the {device}")
     public void iAddTheLabelOnThe(String name, TestDevice device) {
-        if (device.addLabel(name, true)) {
-            devices.changeReachedBackend(device);
+        reached(device, device.addLabel(name, true));
+    }
+
+    @When("I rename the label {string} to {string} on the {device}")
+    public void iRenameTheLabelToOnThe(String oldName, String newName, TestDevice device) {
+        reached(device, device.renameLabel(oldName, newName));
+    }
+
+    @When("I make the label {string} non-billable on the {device}")
+    public void iMakeTheLabelNonBillableOnThe(String name, TestDevice device) {
+        reached(device, device.makeLabelNonBillable(name));
+    }
+
+    @When("I delete the label {string} on the {device}")
+    public void iDeleteTheLabelOnThe(String name, TestDevice device) {
+        reached(device, device.deleteLabel(name));
+    }
+
+    @Given("the {device} is offline")
+    public void theDeviceIsOffline(TestDevice device) {
+        device.goOffline();
+    }
+
+    @When("the {device} is online again")
+    public void theDeviceIsOnlineAgain(TestDevice device) {
+        reached(device, device.goOnline());
+    }
+
+    @Given("the app on the {device} is closed")
+    public void theAppOnTheDeviceIsClosed(TestDevice device) {
+        device.closeApp();
+    }
+
+    @When("I open the app on the {device}")
+    public void iOpenTheAppOnThe(TestDevice device) {
+        reached(device, device.openApp());
+    }
+
+    @Given("the label {string} is on both devices")
+    public void theLabelIsOnBothDevices(String name) {
+        labelOnBothDevices(name);
+    }
+
+    @Given("the billable label {string} is on both devices")
+    public void theBillableLabelIsOnBothDevices(String name) {
+        labelOnBothDevices(name);
+        bothDevicesHaveTheBillableLabel(name);
+    }
+
+    @Then("both devices have the label {string}")
+    public void bothDevicesHaveTheLabel(String name) {
+        for (var device : devices.all()) {
+            theDeviceHasTheLabel(device, name);
         }
+    }
+
+    @Then("both devices have the billable label {string}")
+    public void bothDevicesHaveTheBillableLabel(String name) {
+        for (var device : devices.all()) {
+            assertThat(device.label(name))
+                    .as("label %s on the %s", name, device)
+                    .hasValueSatisfying(
+                            label -> assertThat(label.billable()).as("billable").isTrue());
+        }
+    }
+
+    @Then("the {device} has no label {string} or {string}")
+    public void theDeviceHasNoLabelOr(TestDevice device, String name, String otherName) {
+        assertThat(device.label(name)).as("label %s on the %s", name, device).isEmpty();
+        assertThat(device.label(otherName))
+                .as("label %s on the %s", otherName, device)
+                .isEmpty();
+    }
+
+    @Then("the label {string} is deleted on the {device}")
+    public void theLabelIsDeletedOnThe(String name, TestDevice device) {
+        assertThat(device.labelsNamed(name))
+                .as("labels %s on the %s", name, device)
+                .singleElement()
+                .satisfies(label -> assertThat(label.deleted()).as("deleted").isTrue());
     }
 
     @Then("the {device} has the label {string}")
@@ -79,10 +156,25 @@ public class SyncSteps {
     }
 
     private RecordJson add(RecordJson record, TestDevice device) {
-        if (device.add(record)) {
+        reached(device, device.add(record));
+        return record;
+    }
+
+    /** The laptop adds a billable label, it reaches the backend and the phone fetches it. */
+    private void labelOnBothDevices(String name) {
+        var laptop = devices.named("laptop");
+        assertThat(laptop.addLabel(name, true))
+                .as("label %s from the laptop reached the backend", name)
+                .isTrue();
+        devices.changeReachedBackend(laptop);
+        bothDevicesHaveTheLabel(name);
+    }
+
+    /** The stand-in for the "changed" event: when the device's change reached the backend, the others fetch. */
+    private void reached(TestDevice device, boolean reachedBackend) {
+        if (reachedBackend) {
             devices.changeReachedBackend(device);
         }
-        return record;
     }
 
     private static LabelJson label() {

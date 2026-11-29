@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +19,9 @@ import org.springframework.web.client.RestClient;
 /**
  * A device that syncs with the backend over HTTP, like the web app will (decisions 19–21). It works on the wire format
  * only, so the specs check the HTTP contract, not the backend's classes.
+ *
+ * <p>Every change is applied locally first and queued; the queue is sent in order whenever the device is connected
+ * and online. A change always holds the whole record (last write wins per record, decision 21).
  */
 class TestDevice {
 
@@ -27,8 +32,15 @@ class TestDevice {
     private final String name;
     private final RestClient backend;
     private final Map<RecordKind, Map<String, RecordJson>> records = new EnumMap<>(RecordKind.class);
+    /** Local changes that haven't reached the backend yet, oldest first. */
+    private final Deque<RecordJson> queue = new ArrayDeque<>();
+
     private long sequence;
+    /** True once the device has made its first connection to the backend. */
     private boolean connected;
+
+    private boolean online = true;
+    private boolean appOpen = true;
 
     TestDevice(String name, String backendUrl) {
         this.name = name;
@@ -38,15 +50,47 @@ class TestDevice {
         }
     }
 
-    /** The first connection: the device has no records yet, so it only fetches everything from 0. */
-    void connect() {
+    /**
+     * The first connection: sends every local record, also those from before the device used the backend, then
+     * fetches everything from 0. True when something reached the backend.
+     */
+    boolean connect() {
         connected = true;
+        queue.clear();
+        records.values().forEach(byId -> queue.addAll(byId.values()));
+        var sent = sendQueue();
         sequence = 0;
         fetchChanges();
+        return sent;
     }
 
     boolean isConnected() {
         return connected;
+    }
+
+    /** Whether the stand-in for the "changed" event reaches this device: connected, online and the app open. */
+    boolean receivesChangedEvents() {
+        return connected && online && appOpen;
+    }
+
+    void goOffline() {
+        online = false;
+    }
+
+    /** Back online: sends the waiting changes in order, then fetches what it missed. True when something was sent. */
+    boolean goOnline() {
+        online = true;
+        return catchUp();
+    }
+
+    void closeApp() {
+        appOpen = false;
+    }
+
+    /** Opening the app sends what is waiting and fetches what it missed. True when something was sent. */
+    boolean openApp() {
+        appOpen = true;
+        return catchUp();
     }
 
     /** Adds a label locally and sends it; true when it reached the backend. */
@@ -57,8 +101,25 @@ class TestDevice {
 
     /** Adds a record locally and sends it; true when it reached the backend. */
     boolean add(RecordJson record) {
-        records.get(record.kind()).put(record.id(), record);
-        return send(record);
+        return change(record);
+    }
+
+    /** Renames a label locally and sends the whole record; true when it reached the backend. */
+    boolean renameLabel(String oldName, String newName) {
+        var label = existingLabel(oldName);
+        return change(new LabelJson(label.id(), label.createdAt(), now(), false, newName, label.billable()));
+    }
+
+    /** Makes a label non-billable locally and sends the whole record; true when it reached the backend. */
+    boolean makeLabelNonBillable(String labelName) {
+        var label = existingLabel(labelName);
+        return change(new LabelJson(label.id(), label.createdAt(), now(), false, label.name(), false));
+    }
+
+    /** Deletes a label locally (soft delete) and sends the whole record; true when it reached the backend. */
+    boolean deleteLabel(String labelName) {
+        var label = existingLabel(labelName);
+        return change(new LabelJson(label.id(), label.createdAt(), now(), true, label.name(), label.billable()));
     }
 
     Optional<LabelJson> label(String labelName) {
@@ -66,6 +127,14 @@ class TestDevice {
                 .map(LabelJson.class::cast)
                 .filter(label -> !label.deleted() && label.name().equals(labelName))
                 .findFirst();
+    }
+
+    /** Every label with this name, deleted or not. */
+    List<LabelJson> labelsNamed(String labelName) {
+        return records.get(RecordKind.LABEL).values().stream()
+                .map(LabelJson.class::cast)
+                .filter(label -> label.name().equals(labelName))
+                .toList();
     }
 
     /** The device's copy of a record, deleted or not. */
@@ -95,10 +164,41 @@ class TestDevice {
         changed.forEach(record -> records.get(record.kind()).put(record.id(), record));
     }
 
-    private boolean send(RecordJson record) {
-        if (!connected) {
+    private LabelJson existingLabel(String labelName) {
+        return label(labelName).orElseThrow(() -> new AssertionError("No label " + labelName + " on the " + name));
+    }
+
+    /** Applies a change locally, queues it and sends the queue if it can; true when something reached the backend. */
+    private boolean change(RecordJson record) {
+        records.get(record.kind()).put(record.id(), record);
+        queue.addLast(record);
+        return sendQueue();
+    }
+
+    private boolean catchUp() {
+        if (!connected || !online) {
             return false;
         }
+        var sent = sendQueue();
+        fetchChanges();
+        return sent;
+    }
+
+    /** Sends the waiting changes in order while connected and online; true when at least one was sent. */
+    private boolean sendQueue() {
+        if (!connected || !online) {
+            return false;
+        }
+        var sent = false;
+        while (!queue.isEmpty()) {
+            send(queue.peekFirst());
+            queue.removeFirst();
+            sent = true;
+        }
+        return sent;
+    }
+
+    private void send(RecordJson record) {
         var response = backend.put()
                 .uri(record.kind().path(), record.id())
                 .body(record)
@@ -108,7 +208,6 @@ class TestDevice {
             throw new IllegalStateException("PUT " + record.kind().path().replace("{id}", record.id()) + " answered "
                     + response.getStatusCode() + ", not 204");
         }
-        return true;
     }
 
     private static String now() {
