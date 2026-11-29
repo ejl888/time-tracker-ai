@@ -29,7 +29,7 @@ Feature: Sync between devices
     Then the laptop has the label "Helpdesk"
 
   Scenario: The change that reaches the backend last wins
-    Given both devices have the label "Support"
+    Given the label "Support" is on both devices
     And the phone is offline
     When I rename the label "Support" to "Service desk" on the laptop
     And I rename the label "Support" to "Helpdesk" on the phone
@@ -37,7 +37,7 @@ Feature: Sync between devices
     Then both devices have the label "Helpdesk"
 
   Scenario: The last change wins for the whole record, not per field
-    Given both devices have the billable label "Support"
+    Given the billable label "Support" is on both devices
     And the phone is offline
     When I make the label "Support" non-billable on the laptop
     And I rename the label "Support" to "Helpdesk" on the phone
@@ -45,7 +45,7 @@ Feature: Sync between devices
     Then both devices have the billable label "Helpdesk"
 
   Scenario: A deletion reaches the other device
-    Given both devices have the label "Support"
+    Given the label "Support" is on both devices
     When I delete the label "Support" on the laptop
     Then the label "Support" is deleted on the phone
 
