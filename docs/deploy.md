@@ -146,8 +146,9 @@ Once, when the compose file first has `backend` and `db` (step 8 of the roadmap)
 2. **Compose file.** Replace `compose.yaml` in the project folder with the new `deploy/compose.yaml` (File Station),
    then, over SSH rather than Container Manager's buttons:
    ```sh
-   sudo docker compose pull && sudo docker compose up -d
+   sudo docker compose pull && sudo docker compose up -d --wait --wait-timeout 180
    ```
+   (`--wait`: see [Updating](#updating).)
 3. **Check.** `sudo docker compose ps` shows `db` and `backend` as `healthy` and `web` as `Up`. From a device with
    Tailscale on:
    ```sh
@@ -168,13 +169,19 @@ later PR.
 
 ## Updating
 
-After a merge to `main` the new image is in GHCR within a few minutes. On the NAS, over SSH in the project folder:
+After a merge to `main` the new images are in GHCR a few minutes later, once both `publish` jobs of the run on `main`
+have finished (Actions tab); pulling before that gets the old images. On the NAS, over SSH in the project folder:
 
 ```sh
-sudo docker compose pull && sudo docker compose up -d
+sudo docker compose pull && sudo docker compose up -d --wait --wait-timeout 180
 ```
 
 Container Manager's Build doesn't always pull a newer `latest`, so SSH is the reliable way.
+
+`--wait` returns once every container with a health check is `healthy`. That takes half a minute to a minute, as the
+first health check runs 30 s after the start; until the backend is up, nginx answers `/api/` with a 502. If a container
+doesn't become healthy within 3 minutes, the command fails and names it; `sudo docker compose ps` and
+`sudo docker compose logs --tail 60 <service>` show why.
 
 Check from a device with Tailscale on that the backend answers:
 
