@@ -27,9 +27,11 @@ class Devices {
 
     /**
      * Stands in for the "changed" event until the backend sends it (PR 5): after a device's change reached the
-     * backend, every other connected device fetches the changes.
+     * backend, every other device that is connected, online and has the app open fetches the changes.
      */
     void changeReachedBackend(TestDevice from) {
-        all().stream().filter(device -> device != from && device.isConnected()).forEach(TestDevice::fetchChanges);
+        all().stream()
+                .filter(device -> device != from && device.receivesChangedEvents())
+                .forEach(TestDevice::fetchChanges);
     }
 }
