@@ -22,6 +22,8 @@ import type {
 } from '../../src/domain/records.ts'
 import { InMemoryRepository } from '../../src/domain/repository.ts'
 import type { Result } from '../../src/domain/result.ts'
+import type { Change } from '../../src/sync/queue.ts'
+import type { Devices } from './devices.ts'
 
 /** Wall-clock times in the specs are in this zone. */
 export const ZONE = 'Europe/Amsterdam'
@@ -71,6 +73,10 @@ export class TimetrackerWorld extends World {
   typedLabel: { typed: string; label: Label | undefined } | undefined
   /** The descriptions suggested for the text last typed in Description. */
   descriptionSuggestions: DescriptionSuggestion[] | undefined
+  /** The laptop and the phone, once a sync scenario connects them; the other specs use the services above. */
+  devices: Devices | undefined
+  /** The record the last "I add <a record> on the …" step added, with its kind. */
+  addedRecord: Change | undefined
   private hasTestLabel = false
 
   constructor(options: IWorldOptions) {

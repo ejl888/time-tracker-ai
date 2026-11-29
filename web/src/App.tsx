@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { systemClock } from './domain/clock.ts'
 import { EntriesPage } from './entries/EntriesPage.tsx'
@@ -24,6 +24,11 @@ function App() {
   const [app] = useState(setUp)
   const [active, setActive] = useState<Screen>('entries')
   const [focusMenu, setFocusMenu] = useState(false)
+
+  // Catch up with the other devices when the app starts.
+  useEffect(() => {
+    void app.sync.syncNow()
+  }, [app])
 
   function goTo(screen: Screen) {
     setActive(screen)

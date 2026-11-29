@@ -59,3 +59,40 @@ defineParameterType({
   // Otherwise every duration is ambiguous in a snippet.
   useForSnippets: false,
 })
+
+// A device in the sync specs.
+defineParameterType({
+  name: 'device',
+  regexp: /laptop|phone/,
+  transformer: (text: string) => text,
+  useForSnippets: false,
+})
+
+/** The kind of record named in the sync specs, such as "an entry" or "expected hours". */
+const KIND_NAMES = {
+  label: 'label',
+  entry: 'entry',
+  contract: 'contract',
+  'expected hours': 'expectedHours',
+} as const
+
+/** The kind of record named, with or without "a" or "an" in front. */
+function kindNamed(text: string) {
+  return KIND_NAMES[text.replace(/^an? /, '') as keyof typeof KIND_NAMES]
+}
+
+// A kind of record with "a" or "an" in front, such as "an entry"; "expected hours" has none.
+defineParameterType({
+  name: 'aRecord',
+  regexp: /a label|an entry|a contract|expected hours/,
+  transformer: kindNamed,
+  useForSnippets: false,
+})
+
+// A kind of record such as "entry" or "expected hours".
+defineParameterType({
+  name: 'record',
+  regexp: /label|entry|contract|expected hours/,
+  transformer: kindNamed,
+  useForSnippets: false,
+})
