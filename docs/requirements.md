@@ -109,6 +109,7 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 | US-21 | As a user, I want to move an entry to another day by dragging it, so that I can fix an entry logged on the wrong day. | Could |
 | US-22 | As a user, I want the next entry's start time to follow when I change an entry's end time (and the previous entry's end time to follow when I change a start time), so that adjacent entries stay adjacent without editing both. | Should |
 | US-23 | As a user, I want to create a new label by typing a name that doesn't exist yet in the label field and confirming it, billable by default and optionally marked non-billable in the confirmation, so that I can log an entry with a new label without leaving the entry row. | Should |
+| US-24 | As a user, I want my laptop and phone to stay in sync through the backend, also when one of them was offline, so that I see the same entries, labels and contracts on both. | Must |
 
 ### Rules
 
@@ -190,6 +191,18 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Contracts follow one another and never overlap; an entry's date decides its contract.
 - Each contract has its own balance; going to a period of an earlier contract shows that contract's balance.
 
+#### Sync (US-24)
+
+- Every change is stored on the device first and sent to the backend right away. Without a connection the app keeps
+  working; changes that can't be sent wait on the device and are sent in order once the backend can be reached again.
+- A change made on another device shows without reloading. When the app opens or the connection comes back, it fetches
+  every change it missed.
+- When the same record is changed on two devices, the change that reaches the backend last wins, for the whole record.
+- Deleting is a change like any other, so a deletion reaches the other devices too.
+- The first time a device connects, it sends all the data it has and fetches all the data the backend has; nothing
+  entered before the backend existed is lost.
+- The app shows whether everything is synced, how many changes are waiting, or that the backend can't be reached.
+
 #### Errors
 
 - When the browser's storage can't be read or written (full, blocked or damaged), one message shows at the top of
@@ -226,3 +239,6 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 2. ~~**Sync without login:** syncing laptop and phone needs the backend (phase 2) and some way to identify you.~~
    Decided: the app is reachable over Tailscale only and has one user, so no login or identification is needed
    (roadmap decisions 17, 19–21).
+3. **Rules across devices:** two devices can each break a rule that one device checks on its own, for example two
+   labels with the same name created offline, or a label made non-billable on one device while the other uses it in
+   an entry. What should happen once both changes are synced? For now both changes are accepted; parked as #55.
