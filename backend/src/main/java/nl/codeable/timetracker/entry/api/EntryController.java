@@ -25,6 +25,7 @@ class EntryController {
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void store(@PathVariable UUID id, @Valid @RequestBody EntryDto dto) {
+        dto.requireIdOf(id);
         recordWriter.store(id, Entry.class, entry -> mapper.update(dto, entry));
     }
 }

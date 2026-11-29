@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import nl.codeable.timetracker.record.api.SyncedRecordDto;
 
 /** A contract on the wire, as in docs/data-model.md; {@code endDate} is {@code null} while it is ongoing. */
 public record ContractDto(
@@ -15,4 +16,5 @@ public record ContractDto(
         LocalDate endDate,
         @NotNull BillingCycleDto billingCycle,
         @NotNull Integer billableLimit,
-        @NotNull Integer startingBalance) {}
+        @NotNull Integer startingBalance)
+        implements SyncedRecordDto {}
