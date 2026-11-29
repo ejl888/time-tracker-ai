@@ -24,7 +24,7 @@ Every record has:
 |---|---|---|
 | `id` | Id | Generated on the device, so records can be created offline without conflicts |
 | `createdAt` | Instant | |
-| `updatedAt` | Instant | Set on every change; used by sync to detect changes |
+| `updatedAt` | Instant | Set by the device on every change; the backend stores it as sent and finds changes by its own sequence number (roadmap decision 29) |
 | `deleted` | boolean | Soft delete: deleted records are kept, so sync can pass deletions on |
 
 ## Records
