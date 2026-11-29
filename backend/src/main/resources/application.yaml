@@ -8,6 +8,14 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  # Read records strictly, so a record comes back exactly as sent (docs/data-model.md, Sync API). Text and instants
+  # are read strictly in record/api (StrictStringDeserializer, InstantJson).
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
 
 server:
   shutdown: graceful

@@ -25,6 +25,7 @@ class LabelController {
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void store(@PathVariable UUID id, @Valid @RequestBody LabelDto dto) {
+        dto.requireIdOf(id);
         recordWriter.store(id, Label.class, label -> mapper.update(dto, label));
     }
 }

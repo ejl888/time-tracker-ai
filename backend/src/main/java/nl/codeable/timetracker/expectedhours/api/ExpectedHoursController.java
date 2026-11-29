@@ -25,6 +25,7 @@ class ExpectedHoursController {
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void store(@PathVariable UUID id, @Valid @RequestBody ExpectedHoursDto dto) {
+        dto.requireIdOf(id);
         recordWriter.store(id, ExpectedHours.class, expectedHours -> mapper.update(dto, expectedHours));
     }
 }

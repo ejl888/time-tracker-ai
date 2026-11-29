@@ -25,6 +25,7 @@ class ContractController {
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void store(@PathVariable UUID id, @Valid @RequestBody ContractDto dto) {
+        dto.requireIdOf(id);
         recordWriter.store(id, Contract.class, contract -> mapper.update(dto, contract));
     }
 }
