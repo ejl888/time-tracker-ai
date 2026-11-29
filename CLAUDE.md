@@ -102,8 +102,11 @@ it yet):
 
 ```sh
 git rebase --exec '([ ! -f web/package.json ] || (cd web && npm ci && npm run check)) &&
-  ([ ! -f backend/pom.xml ] || (cd backend && ./mvnw -B verify))' main
+  ([ ! -f backend/pom.xml ] || (cd backend && ./mvnw -B clean verify))' main
 ```
+
+`clean` because Maven leaves classes of deleted sources in `target/`: a commit would otherwise run with stale classes
+from another commit.
 
 CI (GitHub Actions, `.github/workflows/check.yml`) runs `npm run check` and `./mvnw verify` on every pull request and
 push to `main`, then builds and smoke tests both images; a push to `main` publishes them to GHCR. Deploying to the
