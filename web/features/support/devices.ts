@@ -85,15 +85,29 @@ export class Device {
   private readonly connection: Connection
   /** Whether the app runs on the device; a closed app does nothing until it is opened again. */
   appOpen = true
+  /**
+   * Whether the device uses the backend. Before that it runs the app as it was before sync: the services straight
+   * on its local records, so nothing is queued and no sequence number is stored.
+   */
+  connected: boolean
   sync!: Sync
   labelService!: LabelService
   entryService!: EntryService
   contractService!: ContractService
 
-  constructor(name: DeviceName, backend: FakeBackend) {
+  constructor(name: DeviceName, backend: FakeBackend, connected = true) {
     this.name = name
     this.connection = new Connection(backend)
+    this.connected = connected
+    if (connected) this.start()
+    else this.startLocal()
+  }
+
+  /** The device starts using the backend: the app with sync on the same records and localStorage, and a sync. */
+  async connect(): Promise<void> {
     this.start()
+    this.connected = true
+    await this.sync.syncNow()
   }
 
   get online(): boolean {
@@ -125,7 +139,7 @@ export class Device {
 
   /** Whether the stand-in for the "changed" event reaches the device: online and the app open. */
   receivesChangedEvents(): boolean {
-    return this.online && this.appOpen
+    return this.connected && this.online && this.appOpen
   }
 
   /** Sets up the sync and the services the way services.ts does when the app starts. */
@@ -152,6 +166,18 @@ export class Device {
     )
   }
 
+  /** Sets up the services the way the app did before sync: straight on the local records, without a sync. */
+  private startLocal(): void {
+    const { label, entry, contract, expectedHours } = this.repositories
+    this.labelService = createLabelService(label, entry, this.clock)
+    this.entryService = createEntryService(entry, this.clock)
+    this.contractService = createContractService(
+      contract,
+      expectedHours,
+      this.clock,
+    )
+  }
+
   /** The label with this name that is not deleted, if any. */
   async findLabel(name: string): Promise<Label | undefined> {
     const labels = await this.labelService.list()
@@ -166,8 +192,18 @@ export class Device {
 /** The laptop and the phone of a sync scenario, and the backend they share. */
 export class Devices {
   readonly backend = new FakeBackend()
-  readonly laptop = new Device('laptop', this.backend)
-  readonly phone = new Device('phone', this.backend)
+  readonly laptop: Device
+  readonly phone: Device
+
+  /** The devices start out using the backend, unless `connected` leaves them out. */
+  constructor(connected: DeviceName[] = ['laptop', 'phone']) {
+    this.laptop = new Device(
+      'laptop',
+      this.backend,
+      connected.includes('laptop'),
+    )
+    this.phone = new Device('phone', this.backend, connected.includes('phone'))
+  }
 
   named(name: DeviceName): Device {
     return name === 'laptop' ? this.laptop : this.phone
@@ -185,7 +221,7 @@ export class Devices {
   async on<R>(device: Device, action: () => Promise<R>): Promise<R> {
     const before = this.backend.sequence
     const result = await action()
-    await device.sync.idle()
+    if (device.connected) await device.sync.idle()
     if (this.backend.sequence > before) {
       for (const other of this.all()) {
         if (other !== device && other.receivesChangedEvents()) {

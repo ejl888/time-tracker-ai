@@ -9,13 +9,13 @@ import { ZONE } from '../support/world.ts'
 import type { TimetrackerWorld } from '../support/world.ts'
 
 /** The devices of the scenario; fails the step if they are not connected yet. */
-function devicesOf(world: TimetrackerWorld): Devices {
+export function devicesOf(world: TimetrackerWorld): Devices {
   assert.ok(world.devices, 'the laptop and the phone are not connected')
   return world.devices
 }
 
 /** Adds a billable label on the device through its label service. */
-async function addLabel(device: Device, name: string): Promise<Label> {
+export async function addLabel(device: Device, name: string): Promise<Label> {
   const result = await device.labelService.create(name, { billable: true })
   assert.ok(
     result.ok,
@@ -170,7 +170,10 @@ function assertChanged(
 }
 
 /** Asserts the device has a label with this name that is not deleted, and returns it. */
-async function assertHasLabel(device: Device, name: string): Promise<Label> {
+export async function assertHasLabel(
+  device: Device,
+  name: string,
+): Promise<Label> {
   const label = await device.findLabel(name)
   const names = (await device.labelService.list()).map((l) => l.name)
   assert.ok(

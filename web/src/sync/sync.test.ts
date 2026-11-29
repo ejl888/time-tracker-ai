@@ -7,10 +7,12 @@ import type {
   Label,
 } from '../domain/records.ts'
 import { InMemoryRepository } from '../domain/repository.ts'
+import type { Repository } from '../domain/repository.ts'
 import { BackendError } from './backend.ts'
 import type { BackendClient, ChangesPage } from './backend.ts'
 import type { Kind, Repositories } from './kinds.ts'
 import { QUEUE_KEY } from './queue.ts'
+import type { Change } from './queue.ts'
 import { SEQUENCE_KEY, createSync } from './sync.ts'
 
 const SUPPORT: Label = {
@@ -88,13 +90,13 @@ function repositories(): Repositories {
   }
 }
 
-/** The engine on a stub backend, with the global timers, which Vitest fakes here. */
-function setUp() {
+/** The engine on a stub backend and the local records, with the global timers, which Vitest fakes here. */
+function setUp(local: Repositories = repositories()) {
   const stub = stubBackend()
   const sync = createSync({
     backend: stub.backend,
     storage: localStorage,
-    repositories: repositories(),
+    repositories: local,
   })
   return { ...stub, sync }
 }
@@ -241,6 +243,156 @@ test('changes queued while offline are sent in order on the next cycle once onli
     { kind: 'label', record: HELPDESK },
     { kind: 'entry', record: ENTRY },
   ])
+})
+
+/** An ongoing contract of 36:00 billable a week from Monday 2 November 2026. */
+const CONTRACT: Contract = {
+  id: '0b6f5a1e-4444-4e5f-9a6b-0c1d2e3f4a5b',
+  createdAt: '2026-11-02T08:00:00.000Z',
+  updatedAt: '2026-11-02T08:00:00.000Z',
+  deleted: false,
+  startDate: '2026-11-02',
+  endDate: null,
+  billingCycle: 'week',
+  billableLimit: 2160,
+  startingBalance: -90,
+}
+
+/** 36:00 expected in the week of Monday 30 November 2026. */
+const EXPECTED: ExpectedHours = {
+  id: '0b6f5a1e-5555-4e5f-9a6b-0c1d2e3f4a5b',
+  createdAt: '2026-11-30T08:00:00.000Z',
+  updatedAt: '2026-11-30T08:00:00.000Z',
+  deleted: false,
+  contractId: CONTRACT.id,
+  periodStart: '2026-11-30',
+  expected: 2160,
+}
+
+/** A label deleted before the first sync. */
+const DELETED: Label = {
+  ...SUPPORT,
+  id: '0b6f5a1e-6666-4e5f-9a6b-0c1d2e3f4a5b',
+  name: 'Old project',
+  updatedAt: '2026-11-20T08:00:00.000Z',
+  deleted: true,
+}
+
+/** The records a browser has from before it used the backend, one change each. */
+const EXISTING: Change[] = [
+  { kind: 'label', record: SUPPORT },
+  { kind: 'label', record: DELETED },
+  { kind: 'entry', record: ENTRY },
+  { kind: 'contract', record: CONTRACT },
+  { kind: 'expectedHours', record: EXPECTED },
+]
+
+/** Local repositories holding the records, written straight to them, as the app did before it synced. */
+async function localRecords(changes: Change[]): Promise<Repositories> {
+  const local = repositories()
+  for (const { kind, record } of changes) {
+    await (local[kind] as Repository<BaseRecord>).save(record)
+  }
+  return local
+}
+
+function queued(): Change[] {
+  return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]') as Change[]
+}
+
+/** The changes sorted by id, to compare them regardless of order. */
+function byId(changes: Change[]): Change[] {
+  return [...changes].sort((a, b) => a.record.id.localeCompare(b.record.id))
+}
+
+test('the first sync sends every local record of all four kinds once, then fetches from 0', async () => {
+  const { sync, sent, backend } = setUp(await localRecords(EXISTING))
+  const changes = vi.spyOn(backend, 'changes')
+
+  await sync.syncNow()
+
+  expect(byId(sent)).toEqual(byId(EXISTING))
+  expect(changes).toHaveBeenCalledWith(0)
+  expect(queued()).toEqual([])
+  expect(localStorage.getItem(SEQUENCE_KEY)).not.toBeNull()
+})
+
+test('the first sync sends deleted local records too', async () => {
+  const { sync, sent } = setUp(
+    await localRecords([{ kind: 'label', record: DELETED }]),
+  )
+
+  await sync.syncNow()
+
+  expect(sent).toEqual([{ kind: 'label', record: DELETED }])
+})
+
+test('after the first sync, a cycle sends only the records that changed', async () => {
+  const { sync, sent } = setUp(await localRecords(EXISTING))
+  await sync.syncNow()
+  sent.length = 0
+
+  await sync.syncNow()
+  expect(sent).toEqual([])
+
+  const renamed: Label = {
+    ...SUPPORT,
+    name: 'Customer support',
+    updatedAt: '2026-11-30T11:00:00.000Z',
+  }
+  sync.changed('label', renamed)
+  await sync.idle()
+  expect(sent).toEqual([{ kind: 'label', record: renamed }])
+})
+
+test('a browser with a sequence number stored does not send its local records again', async () => {
+  localStorage.setItem(SEQUENCE_KEY, '7')
+  const { sync, sent } = setUp(await localRecords(EXISTING))
+
+  await sync.syncNow()
+
+  expect(sent).toEqual([])
+})
+
+test('a first sync that cannot reach the backend keeps every local record queued once, for the next cycle', async () => {
+  const { sync, state, sent } = setUp(await localRecords(EXISTING))
+  state.reachable = false
+
+  await sync.syncNow()
+  expect(byId(queued())).toEqual(byId(EXISTING))
+
+  await sync.syncNow()
+  expect(byId(queued())).toEqual(byId(EXISTING))
+  expect(localStorage.getItem(SEQUENCE_KEY)).toBeNull()
+
+  state.reachable = true
+  await sync.syncNow()
+
+  expect(byId(sent)).toEqual(byId(EXISTING))
+  expect(queued()).toEqual([])
+})
+
+test('a change made while the first sync waits is sent after the existing records', async () => {
+  const local = await localRecords(EXISTING)
+  const { sync, state, sent } = setUp(local)
+  state.reachable = false
+  await sync.syncNow()
+
+  // Saved locally first, then queued, as the syncing repository does.
+  await local.label.save(HELPDESK)
+  sync.changed('label', HELPDESK)
+  await sync.idle()
+  await sync.syncNow()
+
+  const added: Change = { kind: 'label', record: HELPDESK }
+  expect(queued()).toHaveLength(EXISTING.length + 1)
+  expect(queued().at(-1)).toEqual(added)
+
+  state.reachable = true
+  await sync.syncNow()
+
+  expect(byId(sent.slice(0, EXISTING.length))).toEqual(byId(EXISTING))
+  expect(sent.slice(EXISTING.length)).toEqual([added])
 })
 
 // One cycle at a time.

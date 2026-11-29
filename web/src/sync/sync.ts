@@ -12,6 +12,12 @@ export type { Timers } from './retry.ts'
 /** The localStorage key of the last sequence number fetched. */
 export const SEQUENCE_KEY = 'timetracker.syncSequence'
 
+/** The localStorage key set once the first sync put the local records in the queue, until it stores a sequence. */
+export const FIRST_SYNC_KEY = 'timetracker.syncFirstQueued'
+
+/** The kinds in the order the first sync queues them: labels before the entries that use them. */
+const KINDS: Kind[] = ['label', 'entry', 'contract', 'expectedHours']
+
 /** Keeps the local records in sync with the backend. */
 export interface Sync {
   /** A record was saved locally: queue it and sync. */
@@ -71,6 +77,32 @@ export function createSync({
   /** Whether `stop` was called since the last `syncNow`. */
   let stopping = false
 
+  /**
+   * The first sync of a browser (no sequence stored) puts every local record in the queue, deleted ones too, so the
+   * data from before the backend is kept (decision 25). That happens once, remembered in storage: a retry before the
+   * first sync succeeds leaves the queue as it is. A record that already has a change queued keeps that change.
+   */
+  async function queueLocalRecords(): Promise<void> {
+    if (
+      storage.getItem(SEQUENCE_KEY) !== null ||
+      storage.getItem(FIRST_SYNC_KEY) !== null
+    ) {
+      return
+    }
+    const local = await Promise.all(
+      KINDS.map(async (kind) => ({
+        kind,
+        records: await repositories[kind].all(),
+      })),
+    )
+    for (const { kind, records } of local) {
+      for (const record of records) {
+        if (!queue.has(kind, record.id)) queue.add({ kind, record })
+      }
+    }
+    storage.setItem(FIRST_SYNC_KEY, 'true')
+  }
+
   async function send(): Promise<void> {
     for (const change of queue.all()) {
       await backend.put(change.kind, change.record)
@@ -101,11 +133,13 @@ export function createSync({
       page = await backend.changes(Number(storage.getItem(SEQUENCE_KEY) ?? 0))
       await apply(page)
       storage.setItem(SEQUENCE_KEY, String(page.sequence))
+      storage.removeItem(FIRST_SYNC_KEY)
     } while (page.more)
   }
 
   async function cycle(): Promise<void> {
     try {
+      await queueLocalRecords()
       await send()
       await fetchChanges()
       retry.reset()
