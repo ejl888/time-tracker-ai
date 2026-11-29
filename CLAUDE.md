@@ -89,15 +89,25 @@ Run in `web/`, after `nvm use` and `npm install`:
 | `npm run format` | Format with Prettier |
 | `npm run dev` | Dev server |
 
-Verify every commit of a branch before opening a PR (from the repo root; commits without `web/package.json` are skipped):
+Run in `backend/` (Java 25):
+
+| Command | What |
+|---|---|
+| `./mvnw verify` | Format check, build and tests (Testcontainers needs Docker); must pass for every commit |
+| `./mvnw spotless:apply` | Format with Palantir Java Format |
+| `./mvnw spring-boot:test-run` | Run the backend against a PostgreSQL container |
+
+Verify every commit of a branch before opening a PR (from the repo root; each app is skipped in commits that don't have
+it yet):
 
 ```sh
-git rebase --exec '[ ! -f web/package.json ] || (cd web && npm ci && npm run check)' main
+git rebase --exec '([ ! -f web/package.json ] || (cd web && npm ci && npm run check)) &&
+  ([ ! -f backend/pom.xml ] || (cd backend && ./mvnw -B verify))' main
 ```
 
-CI (GitHub Actions, `.github/workflows/check.yml`) runs `npm ci` and `npm run check` on every pull request and push to
-`main`, then builds and smoke tests the image; a push to `main` publishes it to GHCR. Deploying to the NAS and building
-the image locally: [docs/deploy.md](docs/deploy.md).
+CI (GitHub Actions, `.github/workflows/check.yml`) runs `npm run check` and `./mvnw verify` on every pull request and
+push to `main`, then builds and smoke tests both images; a push to `main` publishes them to GHCR. Deploying to the
+NAS and building the images locally: [docs/deploy.md](docs/deploy.md).
 
 ## Design rules (keep sync possible)
 

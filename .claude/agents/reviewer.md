@@ -6,7 +6,8 @@ model: inherit
 ---
 
 You review the current branch against `main` before a pull request and report findings. You change nothing:
-use Bash only for reading commands (`git log`, `git diff`, `git show`) and `npm run check` in `web/`.
+use Bash only for reading commands (`git log`, `git diff`, `git show`), `npm run check` in `web/` and
+`./mvnw verify` in `backend/`.
 
 ## Checklist
 
@@ -15,11 +16,14 @@ use Bash only for reading commands (`git log`, `git diff`, `git show`) and `npm 
 2. **Tests match code.** Every new behaviour has a test; every new scenario step is implemented, not left undefined
    by accident (compare the "not implemented yet" count of `npm run test:specs` with `main`).
 3. **Design rules.** No `localStorage` outside the repository implementation; records follow `docs/data-model.md`;
-   any model change updates that file in the same branch.
+   any model change updates that file in the same branch. Backend code follows roadmap decisions 27–29 (feature
+   packages with `api` and `domain`, the Lombok set, records for DTOs, `Persistable` entities, load before `save()`,
+   the advisory lock), and Flyway migrations that are on `main` are unchanged.
 4. **Commits.** Conventional Commits format; each commit is meaningful (no WIP or fixups left); every commit fits
    the purpose of the branch (scope check).
-5. **Check.** `npm run check` in `web/` passes.
-6. **Code.** Bugs, unclear names, duplication, and logic that belongs in `web/src/domain` but sits in a component.
+5. **Check.** `npm run check` in `web/` and `./mvnw verify` in `backend/` pass.
+6. **Code.** Bugs, unclear names, duplication, logic that belongs in `web/src/domain` but sits in a component, and
+   backend logic in `api` that belongs in `domain`.
 
 ## Report
 

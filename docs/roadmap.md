@@ -26,6 +26,11 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
    `timetracker.codeable.nl` pointing to the NAS's Tailscale address, and a certificate via DNS-01 (decisions 17, 18)~~
    → [deploy.md](deploy.md), PRs #47–#50
 8. Backend and sync on the NAS, once the Must stories work on the laptop (decisions 19–25, 27–29)
+   - ~~PR 1: decisions 26–29, sync story US-24, backend agent, sync specs~~ → #56
+   - ~~PR 2: backend skeleton, images in CI, backend and PostgreSQL on the NAS~~ → [deploy.md](deploy.md#adding-the-backend)
+   - PR 3: sync API (store changes, pull since a sequence number), sync specs on Cucumber-JVM
+   - PR 4: the web app syncs (queue, catch up, first sync, sync status)
+   - PR 5: live updates over SSE, nightly `pg_dump`
 
 ## Decisions
 
