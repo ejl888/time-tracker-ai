@@ -15,5 +15,8 @@ public class DatabaseHooks {
     @Before
     public void emptyTheTables() {
         jdbc.sql("DELETE FROM label").update();
+        jdbc.sql("DELETE FROM entry").update();
+        jdbc.sql("DELETE FROM contract").update();
+        jdbc.sql("DELETE FROM expected_hours").update();
     }
 }

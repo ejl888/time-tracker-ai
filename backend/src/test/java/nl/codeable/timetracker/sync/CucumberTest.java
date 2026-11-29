@@ -14,6 +14,6 @@ import org.junit.platform.suite.api.Suite;
  */
 @Suite
 @IncludeEngines("cucumber")
-@ConfigurationParameter(key = FEATURES_PROPERTY_NAME, value = "../specs/sync.feature:8")
+@ConfigurationParameter(key = FEATURES_PROPERTY_NAME, value = "../specs/sync.feature:8,../specs/sync.feature:12")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "nl.codeable.timetracker")
 class CucumberTest {}
