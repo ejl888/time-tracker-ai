@@ -40,9 +40,10 @@ services:
       POSTGRES_DB: timetracker
       POSTGRES_USER: timetracker
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-    # The defaults (128 MB shared buffers, 100 connections) don't fit the memory limit; the backend uses 10 connections.
+    # The defaults (128 MB shared buffers, 100 connections) don't fit the memory limit; 32 MB is plenty for this little
+    # data, and the backend uses 10 connections.
     command: ['postgres', '-c', 'shared_buffers=32MB', '-c', 'max_connections=20']
-    mem_limit: 128m
+    mem_limit: 192m
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:
