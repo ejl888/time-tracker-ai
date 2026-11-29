@@ -60,13 +60,13 @@ Rules:
 Subagents are defined in `.claude/agents/`. The main session coordinates: it plans with the owner, hands out work,
 shows the results and makes the commits. Agents never commit.
 
-- **tester** writes the failing test for one scenario or UI behaviour (step definitions or Vitest).
+- **tester** writes the failing test for one scenario or behaviour (step definitions, Vitest or JUnit).
 - **frontend** makes it pass and refactors, without changing specs or tests.
+- **backend** does the same for `backend/`.
 - **reviewer** reviews the branch before every PR and changes nothing.
 
-In the TDD step every scenario goes tester → frontend; the reviewer runs before every PR. Small changes (docs,
-one-line fixes) are done directly. Planning (step 3) happens in plan mode with the owner, not in an agent.
-A backend agent follows in phase 2.
+In the TDD step every scenario goes tester → frontend or backend; the reviewer runs before every PR. Small changes
+(docs, one-line fixes) are done directly. Planning (step 3) happens in plan mode with the owner, not in an agent.
 
 ## Stack
 
