@@ -1,0 +1,25 @@
+# The datasource comes from the environment: SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD (see deploy/compose.yaml).
+spring:
+  application:
+    name: timetracker
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  shutdown: graceful
+
+# Health only, on its own port: nginx forwards /api/ to port 8080, never 8081.
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
