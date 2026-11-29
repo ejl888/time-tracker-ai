@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import nl.codeable.timetracker.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -19,9 +21,19 @@ import tools.jackson.databind.JsonNode;
 class ChangesApiTest {
 
     private final RestClient backend;
+    private final JdbcClient jdbc;
 
-    ChangesApiTest(@LocalServerPort int serverPort) {
+    ChangesApiTest(@LocalServerPort int serverPort, JdbcClient jdbc) {
         this.backend = RestClient.create("http://localhost:" + serverPort);
+        this.jdbc = jdbc;
+    }
+
+    /** The tests share one database with the other Spring Boot tests; a full page of their records would hide ours. */
+    @BeforeEach
+    void emptyTables() {
+        for (var table : new String[] {"label", "entry", "contract", "expected_hours"}) {
+            jdbc.sql("DELETE FROM " + table).update();
+        }
     }
 
     @Test
