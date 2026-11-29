@@ -131,3 +131,6 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+
+# Secrets of the NAS deploy
+deploy/.env
