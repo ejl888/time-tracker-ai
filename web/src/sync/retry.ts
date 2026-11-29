@@ -30,7 +30,7 @@ export function createRetry(timers: Timers, syncNow: () => void) {
 
   return {
     cancel,
-    /** A cycle succeeded: no retry is needed. */
+    /** The backend answered: no retry is needed, and the next failure waits the shortest again. */
     reset() {
       cancel()
       wait = FIRST_RETRY_MS

@@ -59,7 +59,13 @@ function emptyPage(since: number): ChangesPage {
  * time of every request, so the moments a cycle started can be read from it.
  */
 function stubBackend() {
-  const state = { reachable: true }
+  const state = {
+    reachable: true,
+    /** The records, as JSON, the backend refuses with a 400. */
+    refusing: new Set<string>(),
+    /** The ids of records whose put can't reach the backend, even while it is reachable. */
+    unreachableIds: new Set<string>(),
+  }
   const attempts: number[] = []
   const sent: { kind: Kind; record: BaseRecord }[] = []
   function reach(): void {
@@ -71,6 +77,16 @@ function stubBackend() {
   const backend: BackendClient = {
     async put(kind, record) {
       reach()
+      if (state.unreachableIds.has(record.id)) {
+        throw new BackendError('unreachable', new TypeError('Failed to fetch'))
+      }
+      if (state.refusing.has(JSON.stringify(record))) {
+        throw new BackendError('refused', {
+          status: 400,
+          title: 'Bad Request',
+          detail: 'name: must not be blank',
+        })
+      }
       sent.push({ kind, record })
     },
     async changes(since) {
@@ -393,6 +409,162 @@ test('a change made while the first sync waits is sent after the existing record
 
   expect(byId(sent.slice(0, EXISTING.length))).toEqual(byId(EXISTING))
   expect(sent.slice(EXISTING.length)).toEqual([added])
+})
+
+/** Makes the stub backend refuse exactly this version of the record. */
+function refuse(state: { refusing: Set<string> }, record: BaseRecord): void {
+  state.refusing.add(JSON.stringify(record))
+}
+
+test('a refused change leaves the queue; the changes after it are sent in order and the cycle fetches', async () => {
+  const local = repositories()
+  const { sync, state, sent, backend } = setUp(local)
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  const changes = vi.spyOn(backend, 'changes')
+  refuse(state, HELPDESK)
+  state.reachable = false
+  for (const change of [
+    { kind: 'label', record: SUPPORT },
+    { kind: 'label', record: HELPDESK },
+    { kind: 'entry', record: ENTRY },
+  ] as Change[]) {
+    await (local[change.kind] as Repository<BaseRecord>).save(change.record)
+    sync.changed(change.kind, change.record)
+  }
+  await sync.idle()
+
+  state.reachable = true
+  await sync.syncNow()
+
+  expect(sent).toEqual([
+    { kind: 'label', record: SUPPORT },
+    { kind: 'entry', record: ENTRY },
+  ])
+  expect(queued()).toEqual([])
+  expect(changes).toHaveBeenCalledWith(3)
+  // The refused record stays as it is on the device.
+  expect(await local.label.get(HELPDESK.id)).toEqual(HELPDESK)
+})
+
+test('the sync counts refused changes and tells its listeners', async () => {
+  const { sync, state } = setUp()
+  const listener = vi.fn()
+  sync.subscribe(listener)
+  expect(sync.refused()).toBe(0)
+  refuse(state, SUPPORT)
+  refuse(state, HELPDESK)
+
+  sync.changed('label', SUPPORT)
+  await sync.idle()
+  expect(sync.refused()).toBe(1)
+  expect(listener).toHaveBeenCalled()
+
+  listener.mockClear()
+  sync.changed('label', HELPDESK)
+  await sync.idle()
+  expect(sync.refused()).toBe(2)
+  expect(listener).toHaveBeenCalled()
+})
+
+test('dismissing the refused changes sets the count to 0 and tells the listeners', async () => {
+  const { sync, state } = setUp()
+  refuse(state, SUPPORT)
+  sync.changed('label', SUPPORT)
+  await sync.idle()
+  const listener = vi.fn()
+  sync.subscribe(listener)
+
+  sync.dismissRefused()
+
+  expect(sync.refused()).toBe(0)
+  expect(listener).toHaveBeenCalled()
+})
+
+test('a listener that unsubscribed is not told about refused changes', async () => {
+  const { sync, state } = setUp()
+  const listener = vi.fn()
+  const unsubscribe = sync.subscribe(listener)
+  unsubscribe()
+  refuse(state, SUPPORT)
+
+  sync.changed('label', SUPPORT)
+  await sync.idle()
+
+  expect(sync.refused()).toBe(1)
+  expect(listener).not.toHaveBeenCalled()
+})
+
+test('a refused change schedules no retry and is not sent again', async () => {
+  const { sync, state, attempts } = setUp()
+  refuse(state, HELPDESK)
+
+  sync.changed('label', HELPDESK)
+  await sync.idle()
+  const requests = attempts.length
+  await vi.advanceTimersByTimeAsync(600_000)
+
+  expect(attempts).toHaveLength(requests)
+  expect(queued()).toEqual([])
+
+  await sync.syncNow()
+  expect(sync.refused()).toBe(1)
+})
+
+test('a change that cannot reach the backend after a refused one stops the cycle, keeps the rest queued and is retried', async () => {
+  const { sync, state, sent, backend } = setUp()
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  const changes = vi.spyOn(backend, 'changes')
+  refuse(state, HELPDESK)
+  state.unreachableIds.add(ENTRY.id)
+  state.reachable = false
+  sync.changed('label', SUPPORT)
+  sync.changed('label', HELPDESK)
+  sync.changed('entry', ENTRY)
+  sync.changed('contract', CONTRACT)
+  await sync.idle()
+
+  state.reachable = true
+  await sync.syncNow()
+
+  expect(sent).toEqual([{ kind: 'label', record: SUPPORT }])
+  expect(queued()).toEqual([
+    { kind: 'entry', record: ENTRY },
+    { kind: 'contract', record: CONTRACT },
+  ])
+  expect(changes).not.toHaveBeenCalled()
+  expect(sync.refused()).toBe(1)
+
+  state.unreachableIds.clear()
+  await vi.advanceTimersByTimeAsync(5000)
+
+  expect(sent).toEqual([
+    { kind: 'label', record: SUPPORT },
+    { kind: 'entry', record: ENTRY },
+    { kind: 'contract', record: CONTRACT },
+  ])
+  expect(queued()).toEqual([])
+  expect(changes).toHaveBeenCalledWith(3)
+  expect(sync.refused()).toBe(1)
+})
+
+test('a record whose change was refused is sent again when it changes locally again', async () => {
+  const { sync, state, sent } = setUp()
+  refuse(state, HELPDESK)
+  sync.changed('label', HELPDESK)
+  await sync.idle()
+  expect(queued()).toEqual([])
+
+  const renamed: Label = {
+    ...HELPDESK,
+    name: 'Service desk',
+    updatedAt: '2026-11-30T11:05:00.000Z',
+  }
+  sync.changed('label', renamed)
+  await sync.idle()
+
+  expect(sent).toEqual([{ kind: 'label', record: renamed }])
+  expect(queued()).toEqual([])
+  expect(sync.refused()).toBe(1)
 })
 
 // One cycle at a time.

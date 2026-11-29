@@ -2,7 +2,6 @@ import { systemClock } from './domain/clock.ts'
 import { createContractService } from './domain/contracts.ts'
 import { createEntryService } from './domain/entries.ts'
 import { createLabelService } from './domain/labels.ts'
-import type { BaseRecord } from './domain/records.ts'
 import type { Repository } from './domain/repository.ts'
 import { browserStorage } from './storage/browserStorage.ts'
 import { LocalStorageRepository } from './storage/localStorageRepository.ts'
@@ -15,35 +14,44 @@ import { createSync } from './sync/sync.ts'
 import type { Sync } from './sync/sync.ts'
 import { SyncingRepository } from './sync/syncingRepository.ts'
 
-/** The repository on a localStorage key, reporting to the status. */
-function stored<T extends BaseRecord>(
-  key: string,
-  status: StorageStatus,
-): Repository<T> {
-  return new ReportingRepository(
-    new LocalStorageRepository<T>(key),
-    status,
-    key,
-  )
+/** The localStorage key of each kind's records. */
+const KEYS: Record<Kind, string> = {
+  label: 'timetracker.labels',
+  entry: 'timetracker.entries',
+  contract: 'timetracker.contracts',
+  expectedHours: 'timetracker.expectedHours',
 }
 
-/** The local repository of each kind, on its localStorage key. */
+/** The repository of the kind on its localStorage key, reporting to the status. */
+function reporting<K extends Kind>(
+  kind: K,
+  status: StorageStatus,
+  inner: Repository<RecordOfKind[K]> = new LocalStorageRepository(KEYS[kind]),
+): Repository<RecordOfKind[K]> {
+  return new ReportingRepository(inner, status, KEYS[kind])
+}
+
+/** The local repository of each kind, reporting to the status; the sync writes fetched records to these. */
 function storedRepositories(status: StorageStatus): Repositories {
   return {
-    label: stored('timetracker.labels', status),
-    entry: stored('timetracker.entries', status),
-    contract: stored('timetracker.contracts', status),
-    expectedHours: stored('timetracker.expectedHours', status),
+    label: reporting('label', status),
+    entry: reporting('entry', status),
+    contract: reporting('contract', status),
+    expectedHours: reporting('expectedHours', status),
   }
 }
 
-/** The local repository of the kind, wrapped so its saves sync. */
+/**
+ * The repository of the kind for the services: a save is stored locally and queued for the sync, and the report
+ * covers both, so a queue that doesn't fit in localStorage shows as a failed save like any other.
+ */
 function syncing<K extends Kind>(
-  repositories: Repositories,
   kind: K,
+  status: StorageStatus,
   sync: Sync,
-): SyncingRepository<RecordOfKind[K]> {
-  return new SyncingRepository(repositories[kind], kind, sync)
+): Repository<RecordOfKind[K]> {
+  const local = new LocalStorageRepository<RecordOfKind[K]>(KEYS[kind])
+  return reporting(kind, status, new SyncingRepository(local, kind, sync))
 }
 
 /**
@@ -52,24 +60,24 @@ function syncing<K extends Kind>(
  */
 export function createServices() {
   const storageStatus = createStorageStatus()
-  const local = storedRepositories(storageStatus)
   // The sync writes fetched records to the local repositories, so they are not sent back.
   const sync = createSync({
     backend: createBackendClient(),
     storage: browserStorage,
-    repositories: local,
+    repositories: storedRepositories(storageStatus),
+    storageStatus,
   })
-  const entries = syncing(local, 'entry', sync)
+  const entries = syncing('entry', storageStatus, sync)
   return {
     labels: createLabelService(
-      syncing(local, 'label', sync),
+      syncing('label', storageStatus, sync),
       entries,
       systemClock,
     ),
     entries: createEntryService(entries, systemClock),
     contracts: createContractService(
-      syncing(local, 'contract', sync),
-      syncing(local, 'expectedHours', sync),
+      syncing('contract', storageStatus, sync),
+      syncing('expectedHours', storageStatus, sync),
       systemClock,
     ),
     storageStatus,
