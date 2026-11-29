@@ -27,6 +27,8 @@ Roadmap decisions 20–24 and 27–29 are binding. In short:
 - Packages per feature (`label`, `entry`, `sync`, …), each with at least `api` (controllers, DTOs) and `domain`
   (services, entities, repositories). `api` may use `domain`, never the other way round.
 - DTOs are records. Entities are mutable classes with `@Getter`, `@Setter` and `@Accessors(chain = true)`.
+- MapStruct maps DTO ↔ entity: one mapper per feature in `api` (`componentModel = "spring"`,
+  `unmappedTargetPolicy = ReportingPolicy.ERROR`); no hand-written mapping methods.
 - Lombok only for `@Slf4j`, `@RequiredArgsConstructor`, `@Builder`, `@Getter`, `@Setter` and `@Accessors(chain = true)`;
   `lombok.config` disallows the rest. Constructor injection only.
 - Records follow `docs/data-model.md` exactly. The id, `createdAt` and `updatedAt` come from the device and are stored
