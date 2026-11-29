@@ -176,6 +176,14 @@ sudo docker compose pull && sudo docker compose up -d
 
 Container Manager's Build doesn't always pull a newer `latest`, so SSH is the reliable way.
 
+Check from a device with Tailscale on that the backend answers:
+
+```sh
+curl -s 'https://timetracker.codeable.nl/api/changes?limit=1'
+```
+
+prints a page of at most one change (`{"labels":[…],…,"sequence":…,"more":…}`; empty lists until a device syncs).
+
 ## Building locally
 
 From the repo root, for the NAS's platform:

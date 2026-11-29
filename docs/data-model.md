@@ -10,7 +10,7 @@ what is stored.
 |---|---|---|---|
 | Id | UUID v4, generated on the device | `"0b6f5a1e-…"` | `UUID` |
 | Instant | UTC, ISO 8601 with milliseconds | `"2026-11-18T08:00:00.000Z"` | `Instant` |
-| Time zone | IANA name | `"Europe/Amsterdam"` | `ZoneId` |
+| Time zone | IANA name | `"Europe/Amsterdam"` | `String`, checked against `ZoneId.getAvailableZoneIds()` |
 | Date | ISO 8601 calendar date | `"2026-11-18"` | `LocalDate` |
 | Minutes | Whole minutes, may be negative where noted | `2160` (= 36:00) | `int` |
 
@@ -80,6 +80,38 @@ At most one record per contract and period that is not deleted. Without one, the
 
 Billing periods, worked hours, billed hours, balance and hours left to work are calculated from the records above
 (see [requirements.md](requirements.md)).
+
+## Sync API
+
+The backend stores every record as the device sends it and numbers each change (roadmap decisions 20, 21, 29).
+All paths are under `/api`; records on the wire are the JSON of the records above, field for field.
+
+| Request | What |
+|---|---|
+| `PUT /api/labels/{id}`, `/api/entries/{id}`, `/api/contracts/{id}`, `/api/expected-hours/{id}` | The whole record; it replaces what the backend has for that id, so the change that arrives last wins. `204 No Content` |
+| `GET /api/changes?since=<n>&limit=<m>` | The records changed after sequence number `n` (default 0, at least 0), at most `m` (default 500, 1 to 1000) |
+
+A page of changes:
+
+```json
+{ "labels": [], "entries": [], "contracts": [], "expectedHours": [], "sequence": 42, "more": false }
+```
+
+- Each record appears once, in its latest state; deleted records are included (`deleted: true`).
+- `sequence` is the highest sequence number in the page, or `since` when the page is empty. A device stores it and
+  asks again with `since=sequence` while `more` is `true`; `since=0` fetches everything.
+- The sequence number is the backend's: it is not a field of the records and devices never send it.
+- Input is read strictly, so a record comes back exactly as sent. A `400` with an `application/problem+json` body,
+  and nothing stored, for:
+  - a missing or `null` field, except `endDate` of a contract, which may be `null` or left out;
+  - an unknown field, such as `sequence`;
+  - a value of the wrong type: no fractions where whole minutes are expected, and no conversion between strings,
+    numbers and booleans (`"2160"` is not a number, `123` is not a name);
+  - an instant in any other form than `2026-11-18T08:00:00.000Z` (UTC, exactly three digits of milliseconds, `Z`);
+  - a time zone that is not an IANA name, such as `+01:00`;
+  - a path id that differs from the body's `id`;
+  - a `since` or `limit` out of range.
+- Domain rules, such as unique label names, are not checked (decision 23).
 
 ## Storage in phase 1
 
