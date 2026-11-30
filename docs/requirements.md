@@ -134,6 +134,8 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
   or `7:30`), without decimals. The starting balance may have a sign; both `-` and `−` work. Unlike in the prototype,
   these fields use the normal keyboard, as the decimal keypad of phones has no `:` or `-`.
 - Esc in the expected billable hours restores the last saved value.
+- An empty Expected field shows the billable limit; focusing it fills in the limit, selected, so it is saved
+  when the field is left unless something else is typed. Esc empties it again.
 - The default billable limit is 36:00 per week and 156:00 per month. Choosing another billing cycle replaces the limit
   with its default.
 - Weeks run from Monday to Sunday.

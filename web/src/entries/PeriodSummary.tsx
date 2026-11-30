@@ -1,5 +1,6 @@
-import { useId, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useId, useRef, useState } from 'react'
+import type { FocusEvent, KeyboardEvent, PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Temporal } from 'temporal-polyfill'
 import { periodResult } from '../domain/balance.ts'
 import type { ContractService, Period } from '../domain/contracts.ts'
@@ -203,8 +204,10 @@ function ExpectedMetric({
 }) {
   const { billableLimit, billingCycle } = contract
   const id = useId()
-  const [text, setText] = useStoredText(textOf(stored))
+  const [text, setText, fillIn] = useStoredText(textOf(stored))
   const [error, setError] = useState<string>()
+  const selectOnRelease = useRef(false)
+  const pressed = useRef(false)
 
   const typed = text.trim() === '' ? undefined : parseHours(text)
   // The note follows what is typed; while that is not valid, it follows the stored value.
@@ -236,7 +239,31 @@ function ExpectedMetric({
       event.preventDefault()
       setText(textOf(stored))
       setError(undefined)
+      selectOnRelease.current = false
     }
+  }
+
+  /** An empty field gets the limit, selected, so leaving saves it and typing replaces it. */
+  function fillInLimit(event: FocusEvent<HTMLInputElement>) {
+    if (text.trim() !== '') return
+    const field = event.currentTarget
+    // Select only once the limit is in the field: selecting the still-empty field makes typed
+    // text land after the limit instead of replacing it.
+    flushSync(() => fillIn(textOf(billableLimit)))
+    field.select()
+    selectOnRelease.current = pressed.current
+  }
+
+  /**
+   * Selects the filled-in limit again on the release of the pointer press that focused the field: iOS/Safari put
+   * the caret there on that release, which drops the selection. After a keyboard focus, and on later releases,
+   * the caret stays where the release put it.
+   */
+  function reselectLimit(event: PointerEvent<HTMLInputElement>) {
+    pressed.current = false
+    if (!selectOnRelease.current) return
+    selectOnRelease.current = false
+    event.currentTarget.select()
   }
 
   return (
@@ -248,13 +275,23 @@ function ExpectedMetric({
         className={error ? 'exp-input invalid' : 'exp-input'}
         id={id}
         type="text"
-        placeholder="36"
+        placeholder={textOf(billableLimit)}
         value={text}
         onChange={(e) => {
           setText(e.target.value)
           setError(undefined)
+          selectOnRelease.current = false
         }}
-        onBlur={() => void save().catch(ignoreReported)}
+        onPointerDown={() => {
+          pressed.current = true
+        }}
+        onFocus={fillInLimit}
+        onPointerUp={reselectLimit}
+        onBlur={() => {
+          selectOnRelease.current = false
+          pressed.current = false
+          void save().catch(ignoreReported)
+        }}
         onKeyDown={handleKey}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}

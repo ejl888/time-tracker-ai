@@ -478,7 +478,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
           <div class="metric"><span class="k" title="Balance carried in from earlier ${cycleWord}s">Balance in</span><span class="v ${carried > 0 ? "pos" : carried < 0 ? "neg" : ""}">${fmtSigned(carried)}</span><span class="n">From earlier ${cycleWord}s</span></div>
           <div class="metric">
             <label class="k" for="exp" title="Expected billable hours">Expected</label>
-            <input class="exp-input" id="exp" inputmode="decimal" value="${exp == null ? "" : fmt(exp)}" placeholder="36">
+            <input class="exp-input" id="exp" inputmode="decimal" value="${exp == null ? "" : fmt(exp)}" placeholder="${fmt(S.contract.limit)}">
             <span class="n" id="exp-note">${exp == null ? "Enter at the start of the " + cycleWord : exp > S.contract.limit ? "Capped at " + fmt(S.contract.limit) + " by contract" : "Limit " + fmt(S.contract.limit)}</span>
           </div>
           <div class="metric"><span class="k">Worked</span><span class="v num">${fmt(w)}</span><span class="n">${nb ? "+ " + fmt(nb) + " non-billable" : "Billable labels only"}</span></div>
@@ -498,6 +498,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       if (v == null) delete S.expected[key]; else S.expected[key] = v;
       render();
     });
+    // An empty field gets the limit, selected: leaving saves it, typing replaces it.
+    expInput.addEventListener("focus", () => { if (expInput.value === "") { expInput.value = fmt(S.contract.limit); expInput.select(); } });
+    // A value set by script may not raise "change", so an untouched limit is saved here.
+    expInput.addEventListener("blur", () => { if (S.expected[key] == null && expInput.value !== "") expInput.dispatchEvent(new Event("change")); });
     view.querySelectorAll(".day:not(.active)").forEach(el => el.onclick = ev => { if (!ev.target.closest("[data-entry]")) startEdit(el.dataset.date, null); });
     view.querySelectorAll("[data-entry]").forEach(el => el.onclick = () => { const e = S.entries.find(x => x.id === el.dataset.entry); startEdit(e.date, e.id); });
     bindEditor();
