@@ -30,7 +30,8 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
    - ~~PR 2: backend skeleton, images in CI, backend and PostgreSQL on the NAS~~ → [deploy.md](deploy.md#adding-the-backend)
    - ~~PR 3: sync API (store changes, pull since a sequence number), sync specs on Cucumber-JVM~~ →
      [data-model.md](data-model.md#sync-api)
-   - PR 4: the web app syncs (queue, catch up, first sync, sync status)
+   - ~~PR 4: the web app syncs (queue, catch up, first sync, sync status)~~ →
+     [data-model.md](data-model.md#storage-in-phase-1), [requirements.md](requirements.md#sync-us-24)
    - PR 5: live updates over SSE, nightly `pg_dump`
 
 ## Decisions

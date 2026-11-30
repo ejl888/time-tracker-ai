@@ -87,7 +87,7 @@ Run in `web/`, after `nvm use` and `npm install`:
 | `npm run test:specs` | Shared Gherkin specs; scenarios with undefined steps are listed, not failed |
 | `npx cucumber-js` | Specs with snippets for undefined steps |
 | `npm run format` | Format with Prettier |
-| `npm run dev` | Dev server |
+| `npm run dev` | Dev server; it proxies `/api` to a backend on `localhost:8080` (`./mvnw spring-boot:test-run`), without one the app works offline and shows `Can't reach the server` |
 
 Run in `backend/` (Java 25):
 
