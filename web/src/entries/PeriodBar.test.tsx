@@ -105,6 +105,7 @@ async function renderPage({
   prepare?.({ entries, contracts })
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={contracts}

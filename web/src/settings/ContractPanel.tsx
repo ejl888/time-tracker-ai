@@ -29,6 +29,13 @@ interface Draft {
   balance: string
 }
 
+/** The form with the lock of the fields; `changed` once the user changed a field since it was loaded or saved. */
+interface Form {
+  draft: Draft
+  locked: boolean
+  changed: boolean
+}
+
 type Message = { kind: 'error' | 'saved'; text: string }
 
 const CYCLES: { cycle: BillingCycle; title: string }[] = [
@@ -66,34 +73,49 @@ export function ContractPanel({
   contracts,
   clock,
   timeZone,
+  syncRevision,
 }: {
   contracts: ContractService
   clock: Clock
   timeZone: string
+  /** Raised after a sync stored records from another device, to load the contract again. */
+  syncRevision: number
 }) {
   const id = useId()
   // Undefined until the contract and its lock have loaded.
-  const [draft, setDraft] = useState<Draft>()
-  const [locked, setLocked] = useState(false)
+  const [form, setForm] = useState<Form>()
   const [message, setMessage] = useState<Message>()
 
+  // Loads again after a sync, but a changed form is kept as it is: saving it wins.
   useEffect(() => {
     let current = true
     void (async () => {
       const contract = await contracts.current()
-      const isLocked = contract ? await contracts.isLocked(contract) : false
+      const locked = contract ? await contracts.isLocked(contract) : false
       if (!current) return
       const today = todayIn(clock.now(), timeZone)
-      setDraft(draftOf(contract ?? defaultContract(today)))
-      setLocked(isLocked)
+      const draft = draftOf(contract ?? defaultContract(today))
+      setForm((shown) =>
+        shown?.changed ? shown : { draft, locked, changed: false },
+      )
     })().catch(ignoreReported)
     return () => {
       current = false
     }
-  }, [contracts, clock, timeZone])
+  }, [contracts, clock, timeZone, syncRevision])
+
+  const draft = form?.draft
+  const locked = form?.locked ?? false
 
   function change(fields: Partial<Draft>) {
-    setDraft((previous) => previous && { ...previous, ...fields })
+    setForm(
+      (shown) =>
+        shown && {
+          ...shown,
+          draft: { ...shown.draft, ...fields },
+          changed: true,
+        },
+    )
     setMessage(undefined)
   }
 
@@ -116,10 +138,18 @@ export function ContractPanel({
       setMessage({ kind: 'error', text: contractErrorMessage(result.error) })
       return
     }
-    setDraft(draftOf(result.value))
+    setForm(
+      (shown) =>
+        shown && { ...shown, draft: draftOf(result.value), changed: false },
+    )
     setMessage({ kind: 'saved', text: 'Contract saved' })
     // The save is done even if reading the lock afterwards fails.
-    void contracts.isLocked(result.value).then(setLocked).catch(ignoreReported)
+    void contracts
+      .isLocked(result.value)
+      .then((isLocked) =>
+        setForm((shown) => shown && { ...shown, locked: isLocked }),
+      )
+      .catch(ignoreReported)
   }
 
   const intro = (

@@ -257,13 +257,21 @@ async function renderLoadingOverview() {
     return load()
   })
   const onGoTo = vi.fn()
-  render(<EntriesPage {...services} menu={menuFor('entries', onGoTo)} />)
+  render(
+    <EntriesPage
+      {...services}
+      syncRevision={0}
+      menu={menuFor('entries', onGoTo)}
+    />,
+  )
   return { user: userEvent.setup(), onGoTo, release }
 }
 
 test('the Overview has the menu first in the period bar', async () => {
   const services = await seededServices()
-  render(<EntriesPage {...services} menu={menuFor('entries')} />)
+  render(
+    <EntriesPage {...services} syncRevision={0} menu={menuFor('entries')} />,
+  )
   await screen.findByRole('heading', { level: 2, name: 'Week 47' })
 
   expect(periodBar()?.firstElementChild).toHaveClass('menu-wrap')
@@ -310,7 +318,9 @@ test('focus stays on the menu icon when an arrow becomes disabled', async () => 
     await released
     return undefined
   })
-  render(<EntriesPage {...services} menu={menuFor('entries')} />)
+  render(
+    <EntriesPage {...services} syncRevision={0} menu={menuFor('entries')} />,
+  )
   const user = userEvent.setup()
   const previous = () => screen.getByRole('button', { name: 'Previous week' })
   await waitFor(() => expect(previous()).toBeEnabled())
@@ -346,7 +356,9 @@ test('focus stays on the menu icon when an arrow becomes disabled', async () => 
 
 test('Settings has a bar with the menu and the title', async () => {
   const services = await seededServices()
-  render(<SettingsPage {...services} menu={menuFor('settings')} />)
+  render(
+    <SettingsPage {...services} syncRevision={0} menu={menuFor('settings')} />,
+  )
   await screen.findByRole('form', { name: 'Add label' })
 
   const bar = document.querySelector<HTMLElement>('div.sticky-top.settings-bar')
@@ -361,7 +373,7 @@ test('Settings has a bar with the menu and the title', async () => {
 
 test('the Overview without a menu has no menu', async () => {
   const services = await seededServices()
-  render(<EntriesPage {...services} />)
+  render(<EntriesPage {...services} syncRevision={0} />)
   await screen.findByRole('heading', { level: 2, name: 'Week 47' })
 
   expect(document.querySelector('.menu-wrap')).toBeNull()
@@ -369,7 +381,7 @@ test('the Overview without a menu has no menu', async () => {
 
 test('Settings without a menu has no menu and no bar', async () => {
   const services = await seededServices()
-  render(<SettingsPage {...services} />)
+  render(<SettingsPage {...services} syncRevision={0} />)
   await screen.findByRole('form', { name: 'Add label' })
 
   expect(document.querySelector('.menu-wrap')).toBeNull()
@@ -407,7 +419,9 @@ test('Escape in the Expected field keeps focus there while the menu is open', as
     startingBalance: 0,
   })
   if (!saved.ok) throw new Error(`could not seed contract: ${saved.error}`)
-  render(<EntriesPage {...services} menu={menuFor('entries')} />)
+  render(
+    <EntriesPage {...services} syncRevision={0} menu={menuFor('entries')} />,
+  )
   const user = userEvent.setup()
   const field = await screen.findByRole('textbox', { name: 'Expected' })
   await user.click(icon())

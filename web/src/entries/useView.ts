@@ -91,6 +91,11 @@ export function useView(initial: Temporal.PlainDate) {
       })
     },
 
+    /** Loads again, e.g. after a sync stored entries from another device; an open editor and the add row stay. */
+    refresh() {
+      setView((v) => ({ ...v, revision: v.revision + 1 }))
+    },
+
     /** After an entry was added: loads again, then focuses the add row if still shown. */
     added(date: Temporal.PlainDate) {
       setView((v) => {

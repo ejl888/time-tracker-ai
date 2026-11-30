@@ -44,11 +44,22 @@ async function renderPanel(seed?: ContractFields, expectedIn?: string) {
       if (!set.ok) throw new Error(`could not seed expected: ${set.error}`)
     }
   }
-  render(
-    <ContractPanel contracts={contracts} clock={clock} timeZone={timeZone} />,
+  const panel = (syncRevision: number) => (
+    <ContractPanel
+      contracts={contracts}
+      clock={clock}
+      timeZone={timeZone}
+      syncRevision={syncRevision}
+    />
   )
+  const { rerender } = render(panel(0))
   await screen.findByRole('heading', { name: 'Contract' })
-  return { user: userEvent.setup(), contracts }
+  return {
+    user: userEvent.setup(),
+    contracts,
+    /** Shows the panel as after a sync that stored records from another device. */
+    syncedTo: (syncRevision: number) => rerender(panel(syncRevision)),
+  }
 }
 
 function cycleButton(name: 'Week' | 'Month') {
@@ -396,7 +407,12 @@ test('shows no contract fields until the stored contract has loaded', async () =
     .mockReturnValue(loading.promise)
 
   render(
-    <ContractPanel contracts={contracts} clock={clock} timeZone={timeZone} />,
+    <ContractPanel
+      contracts={contracts}
+      clock={clock}
+      timeZone={timeZone}
+      syncRevision={0}
+    />,
   )
   await waitFor(() => expect(current).toHaveBeenCalled())
 
@@ -419,7 +435,12 @@ test('never enables the locked fields while the lock is still loading', async ()
     .mockReturnValue(loading.promise)
 
   render(
-    <ContractPanel contracts={contracts} clock={clock} timeZone={timeZone} />,
+    <ContractPanel
+      contracts={contracts}
+      clock={clock}
+      timeZone={timeZone}
+      syncRevision={0}
+    />,
   )
   await waitFor(() => expect(isLocked).toHaveBeenCalled())
   // Lets any update that does not wait for the lock show up.
@@ -601,4 +622,90 @@ test('a save counts as done when reading the lock afterwards fails', async () =>
   expect(await contracts.current()).toEqual(
     expect.objectContaining({ billableLimit: 36 * 60 }),
   )
+})
+
+// A sync that stored records from another device raises `syncRevision`: the
+// form shows the stored contract again, unless the user has changed a field.
+
+/** Saves the contract straight to the service, as a sync does with one from another device. */
+async function storeFromOtherDevice(
+  contracts: Awaited<ReturnType<typeof renderPanel>>['contracts'],
+  fields: ContractFields,
+) {
+  const saved = await contracts.save(fields)
+  if (!saved.ok) throw new Error(`could not store contract: ${saved.error}`)
+}
+
+test('a raised syncRevision shows the values of a contract changed on another device', async () => {
+  const { contracts, syncedTo } = await renderPanel(savedContract)
+  await screen.findByDisplayValue('32:00')
+
+  await storeFromOtherDevice(contracts, {
+    ...savedContract,
+    billableLimit: 40 * 60,
+    startingBalance: 90,
+  })
+  syncedTo(1)
+
+  await waitFor(() => expect(limitField()).toHaveValue('40:00'))
+  expect(balanceField()).toHaveValue('+1:30')
+  expect(startField()).toHaveValue('2026-11-02')
+  expect(cycleButton('Week')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a raised syncRevision keeps a changed field that is not saved; Save then stores it', async () => {
+  const { user, contracts, syncedTo } = await renderPanel(savedContract)
+  await screen.findByDisplayValue('32:00')
+  await storeFromOtherDevice(contracts, {
+    ...savedContract,
+    billableLimit: 40 * 60,
+  })
+  syncedTo(1)
+  await waitFor(() => expect(limitField()).toHaveValue('40:00'))
+
+  await replace(user, balanceField(), '5')
+  await storeFromOtherDevice(contracts, {
+    ...savedContract,
+    billableLimit: 38 * 60,
+    startingBalance: -60,
+  })
+  syncedTo(2)
+  await settle()
+
+  expect(balanceField()).toHaveValue('5')
+  expect(balanceField()).toHaveFocus()
+  expect(limitField()).toHaveValue('40:00')
+
+  await user.click(saveButton())
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Contract saved')
+  expect(await contracts.current()).toEqual(
+    expect.objectContaining({
+      billableLimit: 40 * 60,
+      startingBalance: 5 * 60,
+    }),
+  )
+})
+
+test('a raised syncRevision locks cycle, limit and start once expected hours were entered on another device', async () => {
+  const { contracts, syncedTo } = await renderPanel(savedContract)
+  await screen.findByDisplayValue('32:00')
+  expect(limitField()).toBeEnabled()
+
+  const current = await contracts.current()
+  const set = await contracts.setExpected(current!, '2026-11-23', 36 * 60)
+  if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+  syncedTo(1)
+
+  expect(
+    await screen.findByText(
+      'Locked: expected hours are entered for this contract',
+    ),
+  ).toBeInTheDocument()
+  expect(cycleButton('Week')).toBeDisabled()
+  expect(cycleButton('Month')).toBeDisabled()
+  expect(limitField()).toBeDisabled()
+  expect(startField()).toBeDisabled()
+  expect(balanceField()).toBeEnabled()
+  expect(limitField()).toHaveValue('32:00')
 })

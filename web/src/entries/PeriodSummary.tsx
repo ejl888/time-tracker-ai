@@ -15,6 +15,7 @@ import {
   contractErrorMessage,
 } from '../settings/contractMessages.ts'
 import { ignoreReported } from '../storage/ignoreReported.ts'
+import { useStoredText } from '../useStoredText.ts'
 import { Metric } from './Metric.tsx'
 import {
   BEFORE_CONTRACT_MESSAGE,
@@ -192,14 +193,14 @@ function ExpectedMetric({
   contracts: ContractService
   contract: Contract
   period: Period
-  /** The expected minutes stored for the period. */
+  /** The expected minutes stored for the period; an untouched field follows them. */
   stored: number | undefined
   /** Called with the new expected minutes after they were saved. */
   onSaved: (expected: number | undefined) => void
 }) {
   const { billableLimit, billingCycle } = contract
   const id = useId()
-  const [text, setText] = useState(() => textOf(stored))
+  const [text, setText] = useStoredText(textOf(stored))
   const [error, setError] = useState<string>()
 
   const typed = text.trim() === '' ? undefined : parseHours(text)

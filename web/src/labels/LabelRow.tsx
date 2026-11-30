@@ -4,6 +4,7 @@ import type { LabelError } from '../domain/labels.ts'
 import type { Label } from '../domain/records.ts'
 import type { Result } from '../domain/result.ts'
 import { ignoreReported } from '../storage/ignoreReported.ts'
+import { useStoredText } from '../useStoredText.ts'
 
 type LabelResult = Result<Label, LabelError>
 
@@ -29,7 +30,8 @@ export function LabelRow({
   setBillable,
   remove,
 }: LabelRowProps) {
-  const [draft, setDraft] = useState(label.name)
+  // Follows the stored name, e.g. renamed on another device, unless a rename is in progress.
+  const [draft, setDraft] = useStoredText(label.name)
   const [message, setMessage] = useState<string>()
   const messageId = useId()
 

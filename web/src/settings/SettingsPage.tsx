@@ -13,12 +13,15 @@ export function SettingsPage({
   labels,
   clock,
   timeZone,
+  syncRevision,
   menu,
 }: {
   contracts: ContractService
   labels: LabelService
   clock: Clock
   timeZone: string
+  /** Raised after a sync stored records from another device, to load them again. */
+  syncRevision: number
   /** Goes to the other screens on a phone. */
   menu?: ReactNode
 }) {
@@ -30,8 +33,13 @@ export function SettingsPage({
           <h2 className="period-title">Settings</h2>
         </div>
       )}
-      <ContractPanel contracts={contracts} clock={clock} timeZone={timeZone} />
-      <LabelsPage labels={labels} />
+      <ContractPanel
+        contracts={contracts}
+        clock={clock}
+        timeZone={timeZone}
+        syncRevision={syncRevision}
+      />
+      <LabelsPage labels={labels} syncRevision={syncRevision} />
     </>
   )
 }

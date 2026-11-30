@@ -41,7 +41,9 @@ export interface Sync {
   refused(): number
   /** Sets the count of refused changes back to 0. */
   dismissRefused(): void
-  /** Calls the listener whenever the status changes; returns a function that stops it. */
+  /** Raised by one after each cycle that stored records from another device, so the screens load again. */
+  revision(): number
+  /** Calls the listener whenever the status or the revision changes; returns a function that stops it. */
   subscribe(listener: () => void): () => void
 }
 
@@ -75,6 +77,16 @@ function stopped(error: unknown): void {
   console.error('Sync stopped', error)
 }
 
+/** Whether two records have the same fields, in any order; records are flat, so each value compares as is. */
+function sameFields(a: BaseRecord, b: BaseRecord): boolean {
+  const fields = Object.entries(a)
+  const others = new Map(Object.entries(b))
+  return (
+    fields.length === others.size &&
+    fields.every(([key, value]) => others.has(key) && others.get(key) === value)
+  )
+}
+
 function failedFor(reason: BackendFailure, error: unknown): boolean {
   return error instanceof BackendError && error.reason === reason
 }
@@ -99,6 +111,9 @@ export function createSync({
   let stopping = false
   /** Whether a `syncNow` asked for the next cycle; a retry alone starts one that is not shown as syncing. */
   let asked = false
+  let revision = 0
+  /** Whether the running cycle stored a fetched record. */
+  let stored = false
   const status = createSyncStatus({
     waiting,
     online: () => connection.online(),
@@ -170,13 +185,20 @@ export function createSync({
     }
   }
 
-  /** Stores the fetched records, except those with a change still queued: that change wins once it is sent. */
+  /**
+   * Stores the fetched records, except those with a change still queued: that change wins once it is sent. A record
+   * equal to the stored one, such as an own change echoed back, is left as it is.
+   */
   async function store<K extends Kind>(
     kind: K,
     records: RecordOfKind[K][],
   ): Promise<void> {
     for (const record of records) {
-      if (!queue.has(kind, record.id)) await repositories[kind].save(record)
+      if (queue.has(kind, record.id)) continue
+      const local = await repositories[kind].get(record.id)
+      if (local && sameFields(local, record)) continue
+      await repositories[kind].save(record)
+      stored = true
     }
   }
 
@@ -200,6 +222,7 @@ export function createSync({
   async function cycle(): Promise<void> {
     status.cycleStarted(asked)
     asked = false
+    stored = false
     try {
       await queueLocalRecords()
       await send()
@@ -212,6 +235,12 @@ export function createSync({
       status.cycleEnded('unreachable')
       reportedDamage(error)
       stopped(error)
+    } finally {
+      // Also after a failure: the records stored before it are shown.
+      if (stored) {
+        revision++
+        status.changed()
+      }
     }
   }
 
@@ -259,6 +288,7 @@ export function createSync({
     status: status.snapshot,
     refused: status.refused,
     dismissRefused: status.dismissRefused,
+    revision: () => revision,
     subscribe: status.subscribe,
   }
 }

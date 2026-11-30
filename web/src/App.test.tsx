@@ -1,11 +1,15 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 
 beforeEach(() => {
   localStorage.clear()
   document.documentElement.scrollTop = 0
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 test('shows the app name as heading', () => {
@@ -397,4 +401,60 @@ test('the sync label shows in the header on the overview and settings screens', 
   await openSettings()
   await screen.findByRole('form', { name: 'Add label' })
   expectSyncLabel()
+})
+
+// Changes from another device
+
+/** A label as the backend returns it, created on another device. */
+const TRAVEL = {
+  id: '0b6f5a1e-7777-4e5f-9a6b-0c1d2e3f4a5b',
+  createdAt: '2026-11-30T08:00:00.000Z',
+  updatedAt: '2026-11-30T08:00:00.000Z',
+  deleted: false,
+  name: 'Travel',
+  billable: false,
+}
+
+/**
+ * Stubs `fetch` as the backend: puts succeed and `GET /api/changes` answers with the labels in `remote.labels`,
+ * as changes after sequence 0, or no changes once they were fetched.
+ */
+function stubBackend() {
+  const remote = { labels: [] as (typeof TRAVEL)[] }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Response(null, { status: 204 })
+      const since = Number(
+        new URL(String(input), 'http://localhost').searchParams.get('since'),
+      )
+      const labels = remote.labels
+      remote.labels = []
+      return Response.json({
+        labels,
+        entries: [],
+        contracts: [],
+        expectedHours: [],
+        sequence: since + labels.length,
+        more: false,
+      })
+    }),
+  )
+  return remote
+}
+
+test('shows a label from another device on the Settings screen after a sync, without leaving it', async () => {
+  const remote = stubBackend()
+  render(<App />)
+  await openSettings()
+  await screen.findByRole('form', { name: 'Add label' })
+  await screen.findAllByText('✓ Synced')
+  expect(screen.queryByDisplayValue('Travel')).not.toBeInTheDocument()
+
+  remote.labels = [TRAVEL]
+  // The device comes back online, which starts a sync.
+  window.dispatchEvent(new Event('online'))
+
+  const list = await screen.findByRole('list')
+  expect(await within(list).findByDisplayValue('Travel')).toBeInTheDocument()
 })
