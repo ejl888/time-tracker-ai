@@ -9,6 +9,7 @@ import { ReportingRepository } from './storage/reportingRepository.ts'
 import { createStorageStatus } from './storage/storageStatus.ts'
 import type { StorageStatus } from './storage/storageStatus.ts'
 import { createBackendClient } from './sync/backend.ts'
+import { browserConnection } from './sync/connection.ts'
 import type { Kind, RecordOfKind, Repositories } from './sync/kinds.ts'
 import { createSync } from './sync/sync.ts'
 import type { Sync } from './sync/sync.ts'
@@ -65,6 +66,7 @@ export function createServices() {
     backend: createBackendClient(),
     storage: browserStorage,
     repositories: storedRepositories(storageStatus),
+    connection: browserConnection(window),
     storageStatus,
   })
   const entries = syncing('entry', storageStatus, sync)

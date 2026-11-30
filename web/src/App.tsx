@@ -7,6 +7,7 @@ import { scrollToTop } from './scrollToTop.ts'
 import { createServices } from './services.ts'
 import { SettingsPage } from './settings/SettingsPage.tsx'
 import { StorageAlert } from './StorageAlert.tsx'
+import { SyncStatus } from './SyncStatus.tsx'
 import { startSyncTriggers } from './sync/triggers.ts'
 
 type Screen = 'entries' | 'settings'
@@ -48,13 +49,17 @@ function App() {
     scrollToTop()
   }
 
+  // On phones the bar at the top holds the menu and the sync status; the styles show the copy of the layout.
   const menu = (
-    <Menu
-      screens={screens}
-      current={active}
-      onGoTo={goToFromMenu}
-      focused={focusMenu}
-    />
+    <>
+      <Menu
+        screens={screens}
+        current={active}
+        onGoTo={goToFromMenu}
+        focused={focusMenu}
+      />
+      <SyncStatus sync={app.sync} className="in-bar" />
+    </>
   )
 
   return (
@@ -74,6 +79,7 @@ function App() {
             </button>
           ))}
         </nav>
+        <SyncStatus sync={app.sync} className="in-header" />
       </header>
       {active === 'entries' ? (
         <EntriesPage

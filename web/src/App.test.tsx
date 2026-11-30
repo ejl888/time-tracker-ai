@@ -360,3 +360,41 @@ test('the tabs do not move focus to the menu icon, also after using the menu', a
   await screen.findByRole('form', { name: 'Add entry' })
   expect(screen.getByRole('button', { name: 'Overview' })).toHaveFocus()
 })
+
+// The sync status
+
+/** The quiet sync label inside the element, or null. */
+function syncLabelIn(element: Element | null | undefined): HTMLElement | null {
+  return element?.querySelector<HTMLElement>('.sync-status') ?? null
+}
+
+const SYNC_TEXT =
+  /^(✓ Synced|↻ Syncing…|Offline( · \d+ waiting)?|Can't reach the server( · \d+ waiting)?)$/
+
+/** The sync label is in the header, right of the tabs, and next to the menu icon for phones. */
+function expectSyncLabel() {
+  const header = screen
+    .getByRole('heading', { name: 'Timetracker' })
+    .closest('header')
+  const label = syncLabelIn(header)
+  expect(label).not.toBeNull()
+  expect(label?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(SYNC_TEXT)
+  const tabs = header?.querySelector('nav.tabs')
+  expect(tabs).not.toBeNull()
+  expect(
+    tabs!.compareDocumentPosition(label!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+
+  const bar = menuIcon().closest('.sticky-top')
+  expect(syncLabelIn(bar)).not.toBeNull()
+}
+
+test('the sync label shows in the header on the overview and settings screens', async () => {
+  render(<App />)
+  await screen.findByRole('form', { name: 'Add entry' })
+  expectSyncLabel()
+
+  await openSettings()
+  await screen.findByRole('form', { name: 'Add label' })
+  expectSyncLabel()
+})
