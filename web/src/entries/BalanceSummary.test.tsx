@@ -792,7 +792,7 @@ test.each([
   },
 )
 
-test('does not count non-billable hours or the balance in for the hours left', async () => {
+test('does not count non-billable hours for the hours left', async () => {
   await renderPage({
     contract: { ...weekly, startingBalance: 5 * 60 },
     expected: { '2026-11-23': 10 * 60 },
@@ -802,8 +802,84 @@ test('does not count non-billable hours or the balance in for the hours left', a
     ],
   })
 
-  await waitForMetric('Left', '8:00', 'Expected minus worked')
+  await waitForMetric('Left', '3:00', 'Expected minus worked and balance in')
 })
+
+// Left is what is still to be worked to end the period at a balance of 0:00:
+// billed - worked - balance carried in. With a balance in of 0:00 the notes stay
+// as in "shows the hours left" above.
+test.each([
+  [
+    'a positive balance in lowers it',
+    5 * 60,
+    36 * 60,
+    '+5:00',
+    '23:00',
+    'Expected minus worked and balance in',
+  ],
+  [
+    'a negative balance in raises it',
+    -5 * 60,
+    36 * 60,
+    '-5:00',
+    '33:00',
+    'Expected minus worked and balance in',
+  ],
+  [
+    'capped, a positive balance in',
+    5 * 60,
+    40 * 60,
+    '+5:00',
+    '23:00',
+    'Limit minus worked and balance in',
+  ],
+  [
+    'capped, a negative balance in',
+    -5 * 60,
+    40 * 60,
+    '-5:00',
+    '33:00',
+    'Limit minus worked and balance in',
+  ],
+])(
+  'counts the balance in for the hours left: %s',
+  async (_name, startingBalance, expected, balanceIn, left, note) => {
+    await renderPage({
+      contract: { ...weekly, startingBalance },
+      expected: { '2026-11-23': expected },
+      entries: [['2026-11-25', '09:00', '17:00']],
+    })
+
+    await waitForValue('Balance in', balanceIn)
+    await waitForMetric('Left', left, note)
+  },
+)
+
+// 36:00 billed - 33:00 worked - 5:00 balance in.
+test.each([
+  ['expected', 36 * 60],
+  ['capped', 40 * 60],
+])(
+  'shows how much more is worked than needed for a balance of 0:00, never below 0:00: %s',
+  async (_name, expected) => {
+    await renderPage({
+      contract: { ...weekly, startingBalance: 5 * 60 },
+      expected: { '2026-11-23': expected },
+      entries: [
+        ['2026-11-23', '08:00', '19:00'],
+        ['2026-11-24', '08:00', '19:00'],
+        ['2026-11-25', '08:00', '19:00'],
+      ],
+    })
+
+    await waitForValue('Worked', '33:00')
+    await waitForMetric(
+      'Left',
+      '0:00',
+      '2:00 more than needed for a balance of 0:00',
+    )
+  },
+)
 
 test('still shows Left on the last day of the week', async () => {
   await renderPage({
@@ -1011,7 +1087,7 @@ test('keeps Balance in when Expected of the shown week is saved', async () => {
   await typeExpected(user, '10')
   await user.keyboard('{Enter}')
 
-  await waitForMetric('Left', '10:00', 'Expected minus worked')
+  await waitForMetric('Left', '9:00', 'Expected minus worked and balance in')
   await waitForValue('Balance in', '+1:00')
 })
 
@@ -1039,10 +1115,10 @@ test('keeps the right Left after saving Expected, going to another week and back
     contract: weekly,
     expected: { '2026-11-16': 6 * 60, '2026-11-23': 8 * 60 },
   })
-  await waitForMetric('Left', '8:00', 'Expected minus worked')
+  await waitForMetric('Left', '14:00', 'Expected minus worked and balance in')
   await typeExpected(user, '20')
   await user.keyboard('{Enter}')
-  await waitForMetric('Left', '20:00', 'Expected minus worked')
+  await waitForMetric('Left', '26:00', 'Expected minus worked and balance in')
 
   await goTo(user, 'Previous week', 'Friday 20 November 2026')
   await findPeriod('Week 47')
@@ -1050,7 +1126,7 @@ test('keeps the right Left after saving Expected, going to another week and back
 
   await goTo(user, 'Next week', 'Monday 23 November 2026')
   await findPeriod('Week 48')
-  await waitForMetric('Left', '20:00', 'Expected minus worked')
+  await waitForMetric('Left', '26:00', 'Expected minus worked and balance in')
 })
 
 test('a load that was running when Expected was saved does not revert Left', async () => {

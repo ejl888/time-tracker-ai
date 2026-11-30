@@ -61,18 +61,29 @@ export function balanceInNote(cycle: BillingCycle): string {
   return `From earlier ${cycle}s`
 }
 
-/** The note under Left: what it is the rest of, or by how much that is exceeded; `left` is then negative. */
+/**
+ * The note under Left: what it is the rest of, or by how much that is exceeded; `left` is then negative.
+ * With a balance carried in, Left is what is still to be worked to end at a balance of 0:00.
+ */
 export function leftNote(
   limit: number,
   expected: number | undefined,
+  balanceIn: number,
   left: number,
 ): string {
   if (expected === undefined) return 'Enter expected hours first'
   const capped = isCapped(limit, expected)
   if (left < 0) {
-    return `${formatMinutes(-left)} more than ${capped ? 'the limit' : 'expected'}`
+    return `${formatMinutes(-left)} more than ${exceededTarget(capped, balanceIn)}`
   }
-  return capped ? 'Limit minus worked' : 'Expected minus worked'
+  const subtracted = balanceIn === 0 ? 'worked' : 'worked and balance in'
+  return `${capped ? 'Limit' : 'Expected'} minus ${subtracted}`
+}
+
+/** What more is worked than, in the note under Left. */
+function exceededTarget(capped: boolean, balanceIn: number): string {
+  if (balanceIn !== 0) return 'needed for a balance of 0:00'
+  return capped ? 'the limit' : 'expected'
 }
 
 /** The tooltip of Balance after. */

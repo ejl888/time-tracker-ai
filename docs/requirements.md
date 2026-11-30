@@ -117,9 +117,12 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Durations are shown as hours and minutes (e.g. `7:30`); no extra rounding.
 - An entry cannot run past midnight; split it into two entries. Ending at exactly midnight is allowed (shown as `24:00`).
 - The app warns when entries on the same day overlap. Gaps between entries are allowed.
-- Hours left to work = billed hours − worked hours in the current period. The balance is shown separately.
+- Hours left to work = billed hours − worked hours − balance carried in, in the current period: what is still to be
+  worked to end the period at a balance of 0:00. A positive balance carried in lowers it, a negative one raises it.
+  The balance is shown separately.
 - In the current period the summary shows the hours left: "–" until expected billable hours are entered, and never below
-  0:00; when more is worked, it shows by how much. A past period shows the balance after it instead.
+  0:00; when more is worked, it shows by how much (with a balance carried in: more than needed for a balance of
+  0:00). A past period shows the balance after it instead.
 - Billed hours are not shown separately; when the expected billable hours exceed the limit, a note says they are capped.
 - Expected billable hours are entered once the period has started; future periods cannot be opened.
 - When no expected billable hours are entered for a period, billed hours are 0.

@@ -496,7 +496,7 @@ test.each([
 test('a period bills up to the limit, and left and balance follow from that', () => {
   expect(periodResult(36 * 60, 40 * 60, -60, 38 * 60)).toEqual({
     billed: 36 * 60,
-    left: -2 * 60,
+    left: -1 * 60,
     balanceAfter: 60,
   })
 })
@@ -504,7 +504,58 @@ test('a period bills up to the limit, and left and balance follow from that', ()
 test('a period without expected hours bills nothing', () => {
   expect(periodResult(36 * 60, undefined, 60, 8 * 60)).toEqual({
     billed: 0,
-    left: -8 * 60,
+    left: -9 * 60,
     balanceAfter: 9 * 60,
+  })
+})
+
+describe('the hours left in a period', () => {
+  // What is still to be worked to end the period at a balance of 0:00:
+  // billed - worked - balance carried in.
+  test.each([
+    [
+      'a positive balance carried in lowers it',
+      5 * 60,
+      36 * 60,
+      8 * 60,
+      23 * 60,
+    ],
+    [
+      'a negative balance carried in raises it',
+      -5 * 60,
+      36 * 60,
+      8 * 60,
+      33 * 60,
+    ],
+    [
+      'without a balance carried in it is billed minus worked',
+      0,
+      36 * 60,
+      8 * 60,
+      28 * 60,
+    ],
+    ['it is negative when more is worked', 5 * 60, 36 * 60, 33 * 60, -2 * 60],
+    [
+      'it ends at 0:00 when the balance carried in is worked off',
+      -2 * 60,
+      36 * 60,
+      38 * 60,
+      0,
+    ],
+  ])('%s', (_name, balanceIn, expected, worked, left) => {
+    expect(periodResult(36 * 60, expected, balanceIn, worked).left).toBe(left)
+  })
+
+  test('counts from the billed hours capped at the limit', () => {
+    expect(periodResult(36 * 60, 40 * 60, 5 * 60, 8 * 60).left).toBe(23 * 60)
+  })
+
+  test('without expected hours nothing is billed, so only worked and balance in count', () => {
+    expect(periodResult(36 * 60, undefined, 60, 8 * 60).left).toBe(-9 * 60)
+  })
+
+  test('working what is left ends the period at a balance of 0:00', () => {
+    const result = periodResult(36 * 60, 36 * 60, 5 * 60, 8 * 60)
+    expect(result.balanceAfter + result.left).toBe(0)
   })
 })

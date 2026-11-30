@@ -97,14 +97,15 @@ export function balanceAfter(
   return before + worked - billed
 }
 
-/** The minutes left to work to reach the billed minutes; negative when more is worked. */
-export function hoursLeft(billed: number, worked: number): number {
-  return billed - worked
+/** The minutes left to work to reach the target minutes; negative when more is worked. */
+export function hoursLeft(target: number, worked: number): number {
+  return target - worked
 }
 
 /** What a period comes to, in minutes. */
 export interface PeriodResult {
   billed: number
+  /** What is still to be worked to end the period at a balance of 0:00; negative when more is worked. */
   left: number
   balanceAfter: number
 }
@@ -119,7 +120,7 @@ export function periodResult(
   const billed = billedMinutes(limit, expected)
   return {
     billed,
-    left: hoursLeft(billed, worked),
+    left: hoursLeft(billed - balanceIn, worked),
     balanceAfter: balanceAfter(balanceIn, worked, billed),
   }
 }
