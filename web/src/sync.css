@@ -36,9 +36,15 @@
   line-height: 1;
 }
 
-/* Laptop: in the header, right of the tabs. */
-header.app .tabs {
-  margin-left: auto;
+/*
+ * Laptop: in the header, left of the tabs. The title takes the free space, so the label and the tabs stay at the
+ * right edge, also on a narrow screen where the header wraps.
+ */
+header.app {
+  justify-content: flex-end;
+}
+header.app .brand {
+  margin-right: auto;
 }
 .sync.in-bar {
   display: none;
