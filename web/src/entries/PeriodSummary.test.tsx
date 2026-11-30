@@ -672,3 +672,301 @@ test('a raised syncRevision shows the expected hours entered on another device f
     (await findSummary()).getByText('Capped at 36:00 by contract'),
   ).toBeInTheDocument()
 })
+
+// An empty Expected field gets the contract's billable limit when it gets focus (#68).
+describe('the billable limit in an empty Expected field', () => {
+  test.each<[string, ContractFields, string]>([
+    ['weekly', weekly, '36:00'],
+    ['monthly', monthly, '150:00'],
+  ])(
+    'shows the limit as placeholder with a %s contract',
+    async (_name, contract, limit) => {
+      await renderPage({ contract })
+
+      const field = await findExpected()
+      expect(field).toHaveValue('')
+      expect(field).toHaveAttribute('placeholder', limit)
+    },
+  )
+
+  test.each<[string, ContractFields, string]>([
+    ['weekly', weekly, '36:00'],
+    ['monthly', monthly, '150:00'],
+  ])(
+    'fills in the limit, selected, when the field gets focus with a %s contract',
+    async (_name, contract, limit) => {
+      const { user } = await renderPage({ contract })
+
+      const field = await findExpected()
+      await user.click(field)
+
+      expect(field).toHaveValue(limit)
+      expect(field.selectionStart).toBe(0)
+      expect(field.selectionEnd).toBe(limit.length)
+    },
+  )
+
+  test('stores the limit when the field is left without changes', async () => {
+    const { user, contracts, contract } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await user.click(field)
+    await user.tab()
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(36 * 60)
+    })
+    expect(field).toHaveValue('36:00')
+  })
+
+  test('stores the limit when Enter is pressed without changes', async () => {
+    const { user, contracts, contract } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await user.click(field)
+    await user.keyboard('{Enter}')
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(36 * 60)
+    })
+    expect(field).toHaveValue('36:00')
+  })
+
+  test('replaces the limit with what is typed right after the focus', async () => {
+    const { user, contracts, contract } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await user.click(field)
+    expect(field).toHaveValue('36:00')
+    await user.keyboard('32')
+    expect(field).toHaveValue('32')
+    await user.tab()
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(32 * 60)
+    })
+    expect(field).toHaveValue('32:00')
+  })
+
+  test('Escape after the focus empties the field and stores nothing', async () => {
+    const { user, contracts, contract } = await renderPage({ contract: weekly })
+    const setExpected = vi.spyOn(contracts, 'setExpected')
+
+    const field = await findExpected()
+    await user.click(field)
+    expect(field).toHaveValue('36:00')
+    await user.keyboard('{Escape}')
+    expect(field).toHaveValue('')
+    await user.tab()
+
+    expect(field).toHaveValue('')
+    expect(setExpected).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      36 * 60,
+    )
+    expect(await contracts.expectedFor(contract!, '2026-11-23')).toBeUndefined()
+  })
+
+  test('leaves a stored value as it is when the field gets focus', async () => {
+    const { user, contracts, contract } = await renderPage({
+      contract: weekly,
+      expected: { '2026-11-23': 32 * 60 },
+    })
+
+    const field = await findExpected()
+    await waitFor(() => expect(field).toHaveValue('32:00'))
+    await user.click(field)
+    expect(field).toHaveValue('32:00')
+    await user.tab()
+
+    expect(field).toHaveValue('32:00')
+    expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(32 * 60)
+  })
+
+  test('fills in and stores the limit in a past week too', async () => {
+    const { user, contracts, contract } = await renderPage({
+      today: '2026-11-23',
+      contract: weekly,
+    })
+    await findExpected()
+
+    await clickArrow(user, 'Previous week')
+    await screen.findByRole('heading', { name: 'Friday 20 November 2026' })
+    expect(await (await findBar()).findByText('Week 47')).toBeInTheDocument()
+
+    const field = await findExpected()
+    await user.click(field)
+    expect(field).toHaveValue('36:00')
+    await user.tab()
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-16')).toBe(36 * 60)
+    })
+    expect(await contracts.expectedFor(contract!, '2026-11-23')).toBeUndefined()
+  })
+
+  // On iOS/Safari the pointer release after the focus moves the caret and so drops the
+  // selection; the field selects the limit again on that first release (#68 review).
+  /** Presses the pointer on the field without releasing it: the field gets focus. */
+  async function pressOn(
+    user: ReturnType<typeof userEvent.setup>,
+    field: HTMLInputElement,
+  ) {
+    await user.pointer({ keys: '[MouseLeft>]', target: field })
+  }
+
+  /** Releases the pointer on the field after the browser put the caret at `caret`, as Safari does. */
+  async function releaseWithCaretAt(
+    user: ReturnType<typeof userEvent.setup>,
+    field: HTMLInputElement,
+    caret: number,
+  ) {
+    field.setSelectionRange(caret, caret)
+    await user.pointer({ keys: '[/MouseLeft]', target: field })
+  }
+
+  test('keeps the limit selected when the pointer release after the focus moves the caret', async () => {
+    const { user } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await pressOn(user, field)
+    expect(field).toHaveValue('36:00')
+    await releaseWithCaretAt(user, field, 2)
+
+    expect(field).toHaveValue('36:00')
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe('36:00'.length)
+  })
+
+  test('replaces the limit with what is typed after the pointer release moved the caret', async () => {
+    const { user, contracts, contract } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await pressOn(user, field)
+    await releaseWithCaretAt(user, field, 2)
+    await user.keyboard('32')
+    expect(field).toHaveValue('32')
+    await user.tab()
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(32 * 60)
+    })
+    expect(field).toHaveValue('32:00')
+  })
+
+  test('leaves the caret where a later click puts it', async () => {
+    const { user } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await pressOn(user, field)
+    await releaseWithCaretAt(user, field, 2)
+    await pressOn(user, field)
+    await releaseWithCaretAt(user, field, 2)
+
+    expect(field).toHaveValue('36:00')
+    expect(field.selectionStart).toBe(2)
+    expect(field.selectionEnd).toBe(2)
+  })
+
+  test('follows expected hours stored on another device while the filled-in limit is untouched', async () => {
+    const { user, contracts, contract, syncedTo } = await renderPage({
+      contract: weekly,
+    })
+
+    const field = await findExpected()
+    await user.click(field)
+    expect(field).toHaveValue('36:00')
+
+    const set = await contracts.setExpected(contract!, '2026-11-23', 32 * 60)
+    if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+    syncedTo(1)
+
+    await waitFor(() => expect(field).toHaveValue('32:00'))
+    await user.tab()
+
+    await waitFor(() => expect(field).toHaveValue('32:00'))
+    expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(32 * 60)
+  })
+
+  test('keeps typed text when expected hours are stored on another device', async () => {
+    const { user, contracts, contract, syncedTo } = await renderPage({
+      contract: weekly,
+    })
+
+    const field = await findExpected()
+    await user.click(field)
+    await user.keyboard('30')
+    expect(field).toHaveValue('30')
+
+    const set = await contracts.setExpected(contract!, '2026-11-23', 32 * 60)
+    if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+    syncedTo(1)
+    await settle()
+
+    expect(field).toHaveValue('30')
+    await user.tab()
+
+    await waitFor(async () => {
+      expect(await contracts.expectedFor(contract!, '2026-11-23')).toBe(30 * 60)
+    })
+    expect(field).toHaveValue('30:00')
+  })
+
+  test.each<
+    [string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]
+  >([
+    ['Escape', (user) => user.keyboard('{Escape}')],
+    ['clearing it by hand', (user) => user.keyboard('{Backspace}')],
+  ])(
+    'follows expected hours stored on another device after emptying the filled-in limit with %s',
+    async (_name, empty) => {
+      const { user, contracts, contract, syncedTo } = await renderPage({
+        contract: weekly,
+      })
+
+      const field = await findExpected()
+      await user.click(field)
+      expect(field).toHaveValue('36:00')
+      await empty(user)
+      expect(field).toHaveValue('')
+      await user.tab()
+      expect(field).toHaveValue('')
+
+      const set = await contracts.setExpected(contract!, '2026-11-23', 32 * 60)
+      if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+      syncedTo(1)
+
+      await waitFor(() => expect(field).toHaveValue('32:00'))
+    },
+  )
+
+  /** Moves the focus with Tab until it reaches the field, as a keyboard user does. */
+  async function tabTo(
+    user: ReturnType<typeof userEvent.setup>,
+    field: HTMLInputElement,
+  ) {
+    for (let i = 0; i < 50 && document.activeElement !== field; i++) {
+      await user.tab()
+    }
+    expect(field).toHaveFocus()
+  }
+
+  // Only a focus by the pointer is followed by a release that moved the caret; after a
+  // keyboard focus, the first click puts the caret where it is released (#68 review).
+  test('leaves the caret where the first click after a keyboard focus puts it', async () => {
+    const { user } = await renderPage({ contract: weekly })
+
+    const field = await findExpected()
+    await tabTo(user, field)
+    expect(field).toHaveValue('36:00')
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe('36:00'.length)
+    await pressOn(user, field)
+    await releaseWithCaretAt(user, field, 2)
+
+    expect(field).toHaveValue('36:00')
+    expect(field.selectionStart).toBe(2)
+    expect(field.selectionEnd).toBe(2)
+  })
+})
