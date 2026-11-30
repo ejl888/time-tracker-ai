@@ -71,6 +71,7 @@ function App() {
       <StorageAlert status={app.storageStatus} />
       <header className="app">
         <h1 className="brand">Timetracker</h1>
+        <SyncStatus sync={app.sync} className="in-header" />
         <nav className="tabs">
           {screens.map(({ screen, title }) => (
             <button
@@ -83,7 +84,6 @@ function App() {
             </button>
           ))}
         </nav>
-        <SyncStatus sync={app.sync} className="in-header" />
       </header>
       {active === 'entries' ? (
         <EntriesPage
