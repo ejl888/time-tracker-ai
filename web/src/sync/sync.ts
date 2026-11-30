@@ -4,12 +4,17 @@ import type { StorageStatus } from '../storage/storageStatus.ts'
 import { BackendError } from './backend.ts'
 import type { BackendClient, BackendFailure, ChangesPage } from './backend.ts'
 import type { Kind, RecordOfKind, Repositories } from './kinds.ts'
+import { alwaysOnline } from './connection.ts'
+import type { Connection } from './connection.ts'
 import { DamagedQueueError, QUEUE_KEY, createSyncQueue } from './queue.ts'
 import { createRetry, globalTimers } from './retry.ts'
 import { createSyncStatus } from './status.ts'
+import type { SyncSnapshot } from './status.ts'
 import type { Timers } from './retry.ts'
 
+export type { Connection } from './connection.ts'
 export type { Timers } from './retry.ts'
+export type { SyncSnapshot, SyncState } from './status.ts'
 
 /** The localStorage key of the last sequence number fetched. */
 export const SEQUENCE_KEY = 'timetracker.syncSequence'
@@ -30,6 +35,8 @@ export interface Sync {
   idle(): Promise<void>
   /** Cancels a waiting retry, and the one a running cycle would schedule, until the next `syncNow`. */
   stop(): void
+  /** What the screens show about the sync; the same object until it changes. */
+  status(): SyncSnapshot
   /** How many changes the backend refused since the last `dismissRefused`. */
   refused(): number
   /** Sets the count of refused changes back to 0. */
@@ -46,6 +53,8 @@ export interface SyncOptions {
   repositories: Repositories
   /** The timers for the retries; the global ones by default. */
   timers?: Timers
+  /** Whether the device is online; always by default, `browserConnection` in the app. */
+  connection?: Connection
   /** Where a damaged queue is reported, under its own key; not reported by default. */
   storageStatus?: StorageStatus
 }
@@ -79,15 +88,31 @@ export function createSync({
   storage,
   repositories,
   timers = globalTimers,
+  connection = alwaysOnline,
   storageStatus,
 }: SyncOptions): Sync {
   const queue = createSyncQueue(storage)
-  const retry = createRetry(timers, () => void syncNow())
+  const retry = createRetry(timers, () => void request())
   let running: Promise<void> | undefined
   let next: Promise<void> | undefined
   /** Whether `stop` was called since the last `syncNow`. */
   let stopping = false
-  const status = createSyncStatus()
+  /** Whether a `syncNow` asked for the next cycle; a retry alone starts one that is not shown as syncing. */
+  let asked = false
+  const status = createSyncStatus({
+    waiting,
+    online: () => connection.online(),
+  })
+  connection.subscribe(status.changed)
+
+  /** How many changes wait to be sent; 0 when the queue can't be read, which the storage alert reports. */
+  function waiting(): number {
+    try {
+      return queue.all().length
+    } catch {
+      return 0
+    }
+  }
 
   /**
    * Reports a damaged queue to the storage status, like a repository reports damaged records, and marks it reported.
@@ -141,6 +166,7 @@ export function createSync({
       // The backend answered, so a failure after this change is retried after the shortest wait again.
       retry.reset()
       queue.remove(change)
+      status.changed()
     }
   }
 
@@ -172,13 +198,18 @@ export function createSync({
   }
 
   async function cycle(): Promise<void> {
+    status.cycleStarted(asked)
+    asked = false
     try {
       await queueLocalRecords()
       await send()
       await fetchChanges()
       retry.reset()
+      status.cycleEnded('synced')
     } catch (error) {
       if (failedFor('unreachable', error) && !stopping) retry.schedule()
+      // Whatever stopped it, the changes still wait.
+      status.cycleEnded('unreachable')
       reportedDamage(error)
       stopped(error)
     }
@@ -201,6 +232,7 @@ export function createSync({
 
   function syncNow(): Promise<void> {
     stopping = false
+    asked = true
     return request()
   }
 
@@ -213,6 +245,7 @@ export function createSync({
         if (reportedDamage(error)) return
         throw error
       }
+      status.changed()
       void syncNow()
     },
     syncNow,
@@ -223,6 +256,7 @@ export function createSync({
       stopping = true
       retry.cancel()
     },
+    status: status.snapshot,
     refused: status.refused,
     dismissRefused: status.dismissRefused,
     subscribe: status.subscribe,

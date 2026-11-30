@@ -1,0 +1,73 @@
+/*
+ * Not in the prototype: the sync status, a quiet label with the changes the backend refused next to it.
+ * App renders two copies; per layout one shows, and the other is removed, also for screen readers.
+ */
+.sync {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sync-status {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* Like the storage message: the close button at the end of the line, here in the warning colour. */
+.sync-refused {
+  position: relative;
+}
+.sync-refused .msg {
+  padding-right: 34px;
+  white-space: nowrap;
+}
+.sync-refused .close {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--warn-fg);
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* Laptop: in the header, right of the tabs. */
+header.app .tabs {
+  margin-left: auto;
+}
+.sync.in-bar {
+  display: none;
+}
+
+/* Phones: in the bar at the top, next to the menu icon, at most two short lines so the bar keeps its height. */
+@media (max-width: 560px), (max-height: 480px) {
+  .sync.in-header {
+    display: none;
+  }
+  .sync.in-bar {
+    display: flex;
+    position: relative;
+    flex: 0 1 auto;
+  }
+  .sync.in-bar .sync-status {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
+    max-width: 10.5em;
+  }
+  /* Below the bar, over the screen, until dismissed: the row has no room for it. */
+  .sync.in-bar .sync-refused {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
+    box-shadow: var(--shadow);
+    border-radius: 6px;
+  }
+}
