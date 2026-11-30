@@ -375,7 +375,7 @@ function syncLabelIn(element: Element | null | undefined): HTMLElement | null {
 const SYNC_TEXT =
   /^(✓ Synced|↻ Syncing…|Offline( · \d+ waiting)?|Can't reach the server( · \d+ waiting)?)$/
 
-/** The sync label is in the header, right of the tabs, and next to the menu icon for phones. */
+/** The sync label is in the header, left of the tabs, and next to the menu icon for phones. */
 function expectSyncLabel() {
   const header = screen
     .getByRole('heading', { name: 'Timetracker' })
@@ -386,7 +386,7 @@ function expectSyncLabel() {
   const tabs = header?.querySelector('nav.tabs')
   expect(tabs).not.toBeNull()
   expect(
-    tabs!.compareDocumentPosition(label!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    tabs!.compareDocumentPosition(label!) & Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy()
 
   const bar = menuIcon().closest('.sticky-top')
