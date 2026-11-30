@@ -150,6 +150,7 @@ function SummaryContent({
         <LeftMetric
           limit={contract.billableLimit}
           expected={expected}
+          balanceIn={balanceIn}
           left={result.left}
         />
       )}
@@ -161,18 +162,20 @@ function SummaryContent({
 function LeftMetric({
   limit,
   expected,
+  balanceIn,
   left,
 }: {
   limit: number
   expected: number | undefined
-  /** Negative when more is worked than billed. */
+  balanceIn: number
+  /** Negative when more is worked than needed for a balance of 0:00. */
   left: number
 }) {
   return (
     <Metric
       name="Left"
       value={expected === undefined ? '–' : formatMinutes(Math.max(0, left))}
-      note={leftNote(limit, expected, left)}
+      note={leftNote(limit, expected, balanceIn, left)}
     />
   )
 }

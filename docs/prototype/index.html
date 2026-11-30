@@ -453,8 +453,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       const after = carried + w - b;
       leftMetric = `<div class="metric"><span class="k" title="Balance after ${cycleWord}">Balance after</span><span class="v ${after > 0 ? "pos" : after < 0 ? "neg" : ""}">${fmtSigned(after)}</span><span class="n">${after >= 0 ? "Hours built up" : "Hours still to work"}</span></div>`;
     } else {
-      const left = b - w;
-      leftMetric = `<div class="metric"><span class="k">Left</span><span class="v num">${fmt(Math.max(0, left))}</span><span class="n">${left < 0 ? fmt(-left) + " more than expected" : "Expected minus worked"}</span></div>`;
+      // Still to work to end the period at a balance of 0:00.
+      const left = b - w - carried;
+      const note = left < 0
+        ? fmt(-left) + (carried ? " more than needed for a balance of 0:00" : " more than expected")
+        : "Expected minus worked" + (carried ? " and balance in" : "");
+      leftMetric = `<div class="metric"><span class="k">Left</span><span class="v num">${fmt(Math.max(0, left))}</span><span class="n">${note}</span></div>`;
     }
 
     if (!dates.includes(A)) A = defaultActive(key);
