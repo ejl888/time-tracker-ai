@@ -201,7 +201,15 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Deleting is a change like any other, so a deletion reaches the other devices too.
 - The first time a device connects, it sends all the data it has and fetches all the data the backend has; nothing
   entered before the backend existed is lost.
-- The app shows whether everything is synced, how many changes are waiting, or that the backend can't be reached.
+- The app shows whether everything is synced, how many changes are waiting, or that the backend can't be reached:
+  `✓ Synced`, `↻ Syncing…`, `Offline · 3 waiting`, `Can't reach the server · 3 waiting`. On a laptop it stands right
+  of the tabs, on a phone next to the menu icon.
+- A change the backend refuses is skipped, so the changes after it still go; the app reports how many were refused
+  until the message is dismissed.
+- When changes from another device arrive, lists and totals refresh; an open editor keeps what was typed, and saving
+  it sends that change, which then wins.
+- Until live updates (roadmap step 8, PR 5), another device's change shows when the app opens, comes to the
+  foreground, comes back online or sends a change of its own.
 
 #### Errors
 

@@ -120,6 +120,14 @@ The browser's localStorage holds one key per record type, each with a JSON array
 `timetracker.schemaVersion` holds the model version (now `1`), so later model changes can convert stored data.
 Only the repository implementation reads or writes these keys.
 
+The sync (roadmap step 8) keeps its own keys next to them:
+
+| Key | Holds |
+|---|---|
+| `timetracker.syncQueue` | The changes not yet sent, as a JSON array of `{ "kind": "label" \| "entry" \| "contract" \| "expectedHours", "record": … }`, oldest first; at most one per record, the latest |
+| `timetracker.syncSequence` | The `sequence` of the last page of changes fetched; absent until this browser fetched its first page |
+| `timetracker.syncFirstQueued` | Set while the first sync has queued all local records but not yet fetched; keeps them from being queued twice |
+
 ## Not yet in the model
 
 Added together with their stories: Client and Project (US-12), 4-week blocks (open question 1 in the requirements).
