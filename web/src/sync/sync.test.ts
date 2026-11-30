@@ -567,6 +567,93 @@ test('a record whose change was refused is sent again when it changes locally ag
   expect(sync.refused()).toBe(1)
 })
 
+// The revision tells the screens to load again after a cycle stored records from another device.
+
+/** A page with these labels, after which the backend has no more changes. */
+function labelPage(sequence: number, labels: Label[], more = false) {
+  return { ...emptyPage(sequence), labels, more }
+}
+
+test('the revision is 0 before any cycle', () => {
+  const { sync } = setUp()
+
+  expect(sync.revision()).toBe(0)
+})
+
+test('a cycle that fetches no changes leaves the revision as it is', async () => {
+  const { sync } = setUp()
+
+  await sync.syncNow()
+  await sync.syncNow()
+
+  expect(sync.revision()).toBe(0)
+})
+
+test('a cycle that stores fetched records raises the revision by one and tells the listeners', async () => {
+  const local = repositories()
+  const { sync, backend } = setUp(local)
+  vi.spyOn(backend, 'changes').mockResolvedValueOnce(
+    labelPage(2, [SUPPORT, HELPDESK]),
+  )
+  const seen: number[] = []
+  sync.subscribe(() => seen.push(sync.revision()))
+
+  await sync.syncNow()
+
+  expect(sync.revision()).toBe(1)
+  expect(seen).toContain(1)
+  expect(await local.label.get(HELPDESK.id)).toEqual(HELPDESK)
+
+  // The next cycle fetches nothing new.
+  await sync.syncNow()
+  expect(sync.revision()).toBe(1)
+})
+
+test('a cycle that stores records of several pages raises the revision once', async () => {
+  const { sync, backend } = setUp()
+  vi.spyOn(backend, 'changes')
+    .mockResolvedValueOnce(labelPage(1, [SUPPORT], true))
+    .mockResolvedValueOnce({ ...emptyPage(2), entries: [ENTRY] })
+
+  await sync.syncNow()
+
+  expect(sync.revision()).toBe(1)
+})
+
+test('each cycle that stores fetched records raises the revision', async () => {
+  const { sync, backend } = setUp()
+  vi.spyOn(backend, 'changes')
+    .mockResolvedValueOnce(labelPage(1, [SUPPORT]))
+    .mockResolvedValueOnce(labelPage(2, [HELPDESK]))
+
+  await sync.syncNow()
+  await sync.syncNow()
+
+  expect(sync.revision()).toBe(2)
+})
+
+test('a cycle whose fetched records all have a change queued leaves the revision as it is', async () => {
+  const local = repositories()
+  const { sync, backend } = setUp(local)
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  const renamed: Label = {
+    ...SUPPORT,
+    name: 'Customer support',
+    updatedAt: '2026-11-30T11:00:00.000Z',
+  }
+  vi.spyOn(backend, 'changes').mockImplementationOnce(async (since) => {
+    // A local change made while the cycle runs, after the queue was sent.
+    await local.label.save(renamed)
+    sync.changed('label', renamed)
+    return labelPage(since + 1, [SUPPORT])
+  })
+  await sync.syncNow()
+  await sync.idle()
+
+  expect(await local.label.get(SUPPORT.id)).toEqual(renamed)
+  expect(sync.revision()).toBe(0)
+})
+
 // One cycle at a time.
 
 /** A promise that resolves once `release` is called, to hold a request of the stub backend. */
@@ -659,4 +746,58 @@ test('a change of a record made while an older version of it is sent stays queue
   ])
   expect(sent.at(-1)?.record).toEqual(renamed)
   expect(JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]')).toEqual([])
+})
+
+// Own changes echoed back by the backend.
+
+test('a fetched record equal to the stored one, as an own change echoed back, is not saved again and leaves the revision as it is', async () => {
+  const local = repositories()
+  const { sync, backend } = setUp(local)
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  await local.label.save(SUPPORT)
+  // The record as it comes back over the wire: the same fields, in another order.
+  const echoed: Label = {
+    name: SUPPORT.name,
+    billable: SUPPORT.billable,
+    deleted: SUPPORT.deleted,
+    updatedAt: SUPPORT.updatedAt,
+    createdAt: SUPPORT.createdAt,
+    id: SUPPORT.id,
+  }
+  vi.spyOn(backend, 'changes').mockResolvedValueOnce(labelPage(4, [echoed]))
+  const save = vi.spyOn(local.label, 'save')
+  const listener = vi.fn()
+  sync.subscribe(() => listener(sync.revision()))
+
+  sync.changed('label', SUPPORT)
+  await sync.idle()
+
+  expect(save).not.toHaveBeenCalled()
+  expect(sync.revision()).toBe(0)
+  expect(listener).not.toHaveBeenCalledWith(1)
+  expect(await local.label.get(SUPPORT.id)).toEqual(SUPPORT)
+})
+
+test('of the fetched records, only those that differ from the stored ones are saved and raise the revision', async () => {
+  const local = repositories()
+  const { sync, backend } = setUp(local)
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  await local.label.save(SUPPORT)
+  await local.label.save(HELPDESK)
+  const renamedElsewhere: Label = {
+    ...HELPDESK,
+    name: 'Service desk',
+    updatedAt: '2026-11-30T10:30:00.000Z',
+  }
+  vi.spyOn(backend, 'changes').mockResolvedValueOnce(
+    labelPage(4, [{ ...SUPPORT }, renamedElsewhere]),
+  )
+  const save = vi.spyOn(local.label, 'save')
+
+  await sync.syncNow()
+
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(save).toHaveBeenCalledWith(renamedElsewhere)
+  expect(sync.revision()).toBe(1)
+  expect(await local.label.get(HELPDESK.id)).toEqual(renamedElsewhere)
 })

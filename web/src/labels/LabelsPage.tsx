@@ -22,7 +22,14 @@ function errorMessage(error: LabelError, name: string): string {
   }
 }
 
-export function LabelsPage({ labels }: { labels: LabelService }) {
+export function LabelsPage({
+  labels,
+  syncRevision,
+}: {
+  labels: LabelService
+  /** Raised after a sync stored records from another device, to load the list again. */
+  syncRevision: number
+}) {
   const [list, setList] = useState<ListedLabel[]>([])
   const [name, setName] = useState('')
   const [billable, setBillable] = useState(true)
@@ -39,7 +46,7 @@ export function LabelsPage({ labels }: { labels: LabelService }) {
     return () => {
       current = false
     }
-  }, [labels])
+  }, [labels, syncRevision])
 
   /**
    * Waits for an action and, when it succeeds, reloads the list in the background: the action counts as done

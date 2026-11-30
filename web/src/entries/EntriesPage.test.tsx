@@ -81,21 +81,31 @@ async function renderPage(
     const removed = await labels.remove(ids.get(name) ?? '')
     if (!removed.ok) throw new Error(`could not delete label ${name}`)
   }
-  render(
+  const contracts = createContractService(
+    new InMemoryRepository<Contract>(),
+    new InMemoryRepository<ExpectedHours>(),
+    clock,
+  )
+  const page = (syncRevision: number) => (
     <EntriesPage
+      syncRevision={syncRevision}
       entries={entries}
       labels={labels}
-      contracts={createContractService(
-        new InMemoryRepository<Contract>(),
-        new InMemoryRepository<ExpectedHours>(),
-        clock,
-      )}
+      contracts={contracts}
       clock={clock}
       timeZone={timeZone}
-    />,
+    />
   )
+  const { rerender } = render(page(0))
   await screen.findByRole('heading', { level: 3 })
-  return { user: userEvent.setup(), entries, labels, ids }
+  return {
+    user: userEvent.setup(),
+    entries,
+    labels,
+    ids,
+    /** Shows the page as after a sync that stored records from another device. */
+    syncedTo: (syncRevision: number) => rerender(page(syncRevision)),
+  }
 }
 
 /**
@@ -966,6 +976,7 @@ test('shows "(unknown label)" for an entry whose label is not stored', async () 
 
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={createContractService(
@@ -1377,6 +1388,7 @@ async function renderWithUnknownLabel(
   }
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={createContractService(
@@ -1922,6 +1934,7 @@ async function renderOnDay(date: string, seedEntries: SeedEntry[] = []) {
   }
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={createContractService(
@@ -3327,4 +3340,115 @@ test('a failed delete keeps the editor open and the entry', async () => {
   )
   expect(listedEntries()).toHaveLength(2)
   expect(await savedEntries(entries)).toEqual(before)
+})
+
+// A sync that stored records from another device raises `syncRevision`: the
+// page loads again, but an open editor keeps what was typed in it.
+
+/** Adds an entry straight to the services, as a sync does with one from another device. */
+async function storeFromOtherDevice(
+  entries: ReturnType<typeof createEntryService>,
+  labelId: string | undefined,
+  { date, start, end, description = '' }: Omit<SeedEntry, 'label'>,
+) {
+  const added = await entries.add({
+    date: Temporal.PlainDate.from(date),
+    start: Temporal.PlainTime.from(start),
+    end: Temporal.PlainTime.from(end),
+    labelId: labelId ?? '',
+    description,
+    timeZone,
+  })
+  if (!added.ok) throw new Error(`could not store entry: ${added.error}`)
+}
+
+test('a raised syncRevision shows an entry stored meanwhile, with the worked hours and the prefill', async () => {
+  const { entries, ids, syncedTo } = await renderPage(workLabels, twoEntries)
+  await findEntries(2)
+  expect(screen.getByText('1:00 worked')).toBeInTheDocument()
+  expect(addForm().getByLabelText('Start')).toHaveValue('16:00')
+
+  await storeFromOtherDevice(entries, ids.get('Client'), {
+    date: '2026-11-18',
+    start: '16:00',
+    end: '17:30',
+    description: 'Review',
+  })
+  syncedTo(1)
+
+  await waitFor(() => expect(listedEntries()).toHaveLength(3))
+  expect(listedEntries()[2]).toMatchObject({
+    start: '16:00',
+    end: '17:30',
+    label: 'Client',
+    description: 'Review',
+  })
+  expect(await screen.findByText('2:30 worked')).toBeInTheDocument()
+  await waitFor(() =>
+    expect(addForm().getByLabelText('Start')).toHaveValue('17:30'),
+  )
+})
+
+test('a raised syncRevision keeps an open entry editor, its typed text and its focus; Save then saves it', async () => {
+  const { user, entries, ids, syncedTo } = await renderPage(
+    workLabels,
+    twoEntries,
+  )
+  const [first] = await findEntries(2)
+  const editor = await openEntry(user, first.item)
+  const description = editor.getByRole('combobox', { name: 'Description' })
+  await user.clear(description)
+  await user.type(description, 'Not saved yet')
+
+  await storeFromOtherDevice(entries, ids.get('Client'), {
+    date: '2026-11-18',
+    start: '12:00',
+    end: '13:00',
+    description: 'Lunch meeting',
+  })
+  syncedTo(1)
+
+  await waitFor(() => expect(listedEntries()).toHaveLength(3))
+  expect(listedEntries()[1]).toMatchObject({
+    start: '12:00',
+    end: '13:00',
+    description: 'Lunch meeting',
+  })
+  expect(editorShown()).toBe(true)
+  expect(listedEntries()[0]).toMatchObject({ open: true })
+  expect(description).toHaveValue('Not saved yet')
+  expect(description).toHaveFocus()
+
+  await user.click(editor.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(editorShown()).toBe(false))
+  expect(listedEntries()[0]).toMatchObject({ description: 'Not saved yet' })
+  expect((await savedEntries(entries))[0].description).toBe('Not saved yet')
+})
+
+test('a raised syncRevision keeps the text typed in the add row and its focus', async () => {
+  const { user, entries, ids, syncedTo } = await renderPage(
+    workLabels,
+    twoEntries,
+  )
+  await findEntries(2)
+  await fillAddForm(user, { description: 'Planning' })
+  const description = addForm().getByRole('combobox', { name: 'Description' })
+
+  await storeFromOtherDevice(entries, ids.get('Client'), {
+    date: '2026-11-18',
+    start: '16:00',
+    end: '17:30',
+  })
+  syncedTo(1)
+
+  await waitFor(() => expect(listedEntries()).toHaveLength(3))
+  await waitFor(() =>
+    expect(addForm().getByLabelText('Start')).toHaveValue('17:30'),
+  )
+  expect(addForm().getByRole('combobox', { name: 'Description' })).toBe(
+    description,
+  )
+  expect(description).toHaveValue('Planning')
+  expect(description).toHaveFocus()
 })

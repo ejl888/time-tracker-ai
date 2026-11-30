@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { systemClock } from './domain/clock.ts'
 import { EntriesPage } from './entries/EntriesPage.tsx'
@@ -26,6 +26,10 @@ function App() {
   const [app] = useState(setUp)
   const [active, setActive] = useState<Screen>('entries')
   const [focusMenu, setFocusMenu] = useState(false)
+  const syncRevision = useSyncExternalStore(
+    app.sync.subscribe,
+    app.sync.revision,
+  )
 
   // Catch up with the other devices when the app starts, comes back online or comes to the foreground.
   useEffect(() => {
@@ -88,6 +92,7 @@ function App() {
           contracts={app.contracts}
           clock={systemClock}
           timeZone={app.timeZone}
+          syncRevision={syncRevision}
           menu={menu}
         />
       ) : (
@@ -96,6 +101,7 @@ function App() {
           labels={app.labels}
           clock={systemClock}
           timeZone={app.timeZone}
+          syncRevision={syncRevision}
           menu={menu}
         />
       )}

@@ -10,9 +10,20 @@ import type { LabelService } from '../domain/labels.ts'
 import type { Contract, Entry, Label } from '../domain/records.ts'
 import { ignoreReported } from '../storage/ignoreReported.ts'
 
-/** The current contract: undefined while loading, null when there is none. */
+/** Whether two contracts have the same fields. */
+function sameContract(a: Contract, b: Contract): boolean {
+  return (Object.keys(a) as (keyof Contract)[]).every(
+    (key) => a[key] === b[key],
+  )
+}
+
+/**
+ * The current contract: undefined while loading, null when there is none. A raised sync revision loads it
+ * again; an unchanged contract stays the same object, so nothing that depends on it loads again.
+ */
 export function useContract(
   contracts: ContractService,
+  syncRevision: number,
 ): Contract | null | undefined {
   const [contract, setContract] = useState<Contract | null>()
 
@@ -21,13 +32,18 @@ export function useContract(
     void contracts
       .current()
       .then((found) => {
-        if (current) setContract(found ?? null)
+        if (!current) return
+        setContract((shown) =>
+          shown && found && sameContract(shown, found)
+            ? shown
+            : (found ?? null),
+        )
       })
       .catch(ignoreReported)
     return () => {
       current = false
     }
-  }, [contracts])
+  }, [contracts, syncRevision])
 
   return contract
 }

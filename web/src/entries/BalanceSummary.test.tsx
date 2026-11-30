@@ -116,17 +116,26 @@ async function renderPage({
     }
   }
   prepare?.(entries)
-  render(
+  const page = (syncRevision: number) => (
     <EntriesPage
+      syncRevision={syncRevision}
       entries={entries}
       labels={labels}
       contracts={contracts}
       clock={clock}
       timeZone={timeZone}
-    />,
+    />
   )
+  const { rerender } = render(page(0))
   await screen.findByRole('heading', { level: 3 })
-  return { user: userEvent.setup() }
+  return {
+    user: userEvent.setup(),
+    entries,
+    contracts,
+    ids,
+    /** Shows the page as after a sync that stored records from another device. */
+    syncedTo: (syncRevision: number) => rerender(page(syncRevision)),
+  }
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -1063,4 +1072,37 @@ test('a load that was running when Expected was saved does not revert Left', asy
 
   await loads.release()
   await waitForMetric('Left', '18:00', 'Expected minus worked')
+})
+
+test('a raised syncRevision updates Worked with an entry stored meanwhile, keeping the typed Expected text', async () => {
+  const { user, entries, contracts, ids, syncedTo } = await renderPage({
+    contract: weekly,
+    entries: [['2026-11-25', '09:00', '10:00']],
+  })
+  await waitForValue('Worked', '1:00')
+  const field = await findExpected()
+  await user.type(field, '3')
+  const stopWatching = watchForGaps()
+
+  // As a sync stores an entry from another device.
+  const added = await entries.add({
+    date: Temporal.PlainDate.from('2026-11-24'),
+    start: Temporal.PlainTime.from('10:00'),
+    end: Temporal.PlainTime.from('12:00'),
+    labelId: ids.get('Client')!,
+    description: '',
+    timeZone,
+  })
+  if (!added.ok) throw new Error(`could not store entry: ${added.error}`)
+  // And expected hours for the shown week, which must not overwrite the typed text.
+  const current = await contracts.current()
+  const set = await contracts.setExpected(current!, '2026-11-23', 32 * 60)
+  if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+  syncedTo(1)
+
+  await waitForValue('Worked', '3:00')
+  expect(stopWatching()).toBe(false)
+  expect(await findExpected()).toBe(field)
+  expect(field).toHaveValue('3')
+  expect(field).toHaveFocus()
 })

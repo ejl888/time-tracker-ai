@@ -98,17 +98,25 @@ async function renderPage({
       if (!set.ok) throw new Error(`could not seed expected: ${set.error}`)
     }
   }
-  render(
+  const page = (syncRevision: number) => (
     <EntriesPage
+      syncRevision={syncRevision}
       entries={entries}
       labels={labels}
       contracts={contracts}
       clock={clock}
       timeZone={timeZone}
-    />,
+    />
   )
+  const { rerender } = render(page(0))
   await screen.findByRole('heading', { level: 3 })
-  return { user: userEvent.setup(), contracts, contract: saved }
+  return {
+    user: userEvent.setup(),
+    contracts,
+    contract: saved,
+    /** Shows the page as after a sync that stored records from another device. */
+    syncedTo: (syncRevision: number) => rerender(page(syncRevision)),
+  }
 }
 
 /** Queries inside the "Period summary" region, once it is shown. */
@@ -630,4 +638,37 @@ test('a failed save of Expected keeps the typed text in the field', async () => 
   const summary = await findSummary()
   expect(summary.queryByRole('alert')).not.toBeInTheDocument()
   expect(await contracts.expectedFor(contract!, '2026-11-23')).toBeUndefined()
+})
+
+test('a raised syncRevision shows the period of a contract changed on another device', async () => {
+  const { contracts, syncedTo } = await renderPage({ contract: weekly })
+  const bar = await findBar()
+  expect(await bar.findByText('Week 48')).toBeInTheDocument()
+
+  const changed = await contracts.save(monthly)
+  if (!changed.ok)
+    throw new Error(`could not change contract: ${changed.error}`)
+  syncedTo(1)
+
+  expect(await bar.findByText('November 2026')).toBeInTheDocument()
+  expect(bar.getByText('Monthly billing period')).toBeInTheDocument()
+  expect(
+    (await findSummary()).getByText('Enter at the start of the month'),
+  ).toBeInTheDocument()
+})
+
+test('a raised syncRevision shows the expected hours entered on another device for the shown week', async () => {
+  const { contracts, contract, syncedTo } = await renderPage({
+    contract: weekly,
+  })
+  expect(await findExpected()).toHaveValue('')
+
+  const set = await contracts.setExpected(contract!, '2026-11-23', 40 * 60)
+  if (!set.ok) throw new Error(`could not store expected: ${set.error}`)
+  syncedTo(1)
+
+  await waitFor(async () => expect(await findExpected()).toHaveValue('40:00'))
+  expect(
+    (await findSummary()).getByText('Capped at 36:00 by contract'),
+  ).toBeInTheDocument()
 })

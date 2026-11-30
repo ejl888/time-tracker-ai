@@ -76,6 +76,7 @@ async function renderPage({
   }
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={contracts}

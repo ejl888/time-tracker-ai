@@ -54,6 +54,7 @@ async function renderPage() {
   if (!saved.ok) throw new Error(`could not seed contract: ${saved.error}`)
   render(
     <EntriesPage
+      syncRevision={0}
       entries={entries}
       labels={labels}
       contracts={contracts}

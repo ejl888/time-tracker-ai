@@ -42,12 +42,15 @@ async function renderPage(
       })
     }
   }
-  render(<LabelsPage labels={labels} />)
+  const { rerender } = render(<LabelsPage labels={labels} syncRevision={0} />)
   await screen.findByRole('heading', { name: 'Labels' })
   const form = screen.getByRole('form', { name: 'Add label' })
   return {
     user: userEvent.setup(),
     labels,
+    /** Shows the page as after a sync that stored records from another device. */
+    syncedTo: (syncRevision: number) =>
+      rerender(<LabelsPage labels={labels} syncRevision={syncRevision} />),
     nameField: within(form).getByRole('textbox', { name: 'Name' }),
     billableBox: within(form).getByRole('checkbox', { name: 'Billable' }),
     addButton: within(form).getByRole('button', { name: 'Add' }),
@@ -605,4 +608,62 @@ test('a rename that is saved counts as done when reloading the list fails', asyn
   expect(await savedLabels(labels)).toEqual([
     { name: 'Helpdesk', billable: true },
   ])
+})
+
+// A sync that stored records from another device raises `syncRevision`: the
+// list loads again, but a name being typed keeps its text.
+
+test('a raised syncRevision shows a label stored meanwhile', async () => {
+  const { labels, syncedTo } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  await findLabel('Support')
+
+  await labels.create('Travel', { billable: false })
+  syncedTo(1)
+
+  await findLabel('Travel')
+  expect(listedLabels()).toEqual([
+    { name: 'Support', billable: true },
+    { name: 'Travel', billable: false },
+  ])
+})
+
+test('a raised syncRevision keeps a rename in progress and the name typed in the add form', async () => {
+  const { user, labels, nameField, syncedTo } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  await user.type(nameField, 'Lunch')
+  const field = within(await findItem('Support')).getByRole('textbox', {
+    name: 'Label name',
+  })
+  await user.clear(field)
+  await user.type(field, 'Helpdesk')
+
+  await labels.create('Travel', { billable: false })
+  syncedTo(1)
+
+  await findLabel('Travel')
+  expect(field).toHaveValue('Helpdesk')
+  expect(field).toHaveFocus()
+  expect(nameField).toHaveValue('Lunch')
+  expect(await savedLabels(labels)).toEqual([
+    { name: 'Support', billable: true },
+    { name: 'Travel', billable: false },
+  ])
+})
+
+test('a raised syncRevision shows the new name of a label renamed on another device', async () => {
+  const { labels, syncedTo } = await renderPage([
+    { name: 'Support', billable: true },
+  ])
+  await findLabel('Support')
+  const [support] = await labels.list()
+
+  const renamed = await labels.rename(support.id, 'Helpdesk')
+  if (!renamed.ok) throw new Error(`could not rename: ${renamed.error}`)
+  syncedTo(1)
+
+  await findLabel('Helpdesk')
+  expect(listedLabels()).toEqual([{ name: 'Helpdesk', billable: true }])
 })

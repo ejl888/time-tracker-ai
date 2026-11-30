@@ -38,6 +38,8 @@ interface EntriesPageProps {
   contracts: ContractService
   clock: Clock
   timeZone: string
+  /** Raised after a sync stored records from another device, to load them again. */
+  syncRevision: number
   /** Goes to the other screens on a phone. */
   menu?: ReactNode
 }
@@ -49,12 +51,19 @@ export function EntriesPage({
   contracts,
   clock,
   timeZone,
+  syncRevision,
   menu,
 }: EntriesPageProps) {
   const today = todayIn(clock.now(), timeZone)
-  const { view, goTo, open, edit, cancelEdit, edited, added } = useView(today)
+  const { view, goTo, open, edit, cancelEdit, edited, added, refresh } =
+    useView(today)
+  const [shownSync, setShownSync] = useState(syncRevision)
+  if (syncRevision !== shownSync) {
+    setShownSync(syncRevision)
+    refresh()
+  }
   const { date, revision } = view
-  const contract = useContract(contracts)
+  const contract = useContract(contracts, syncRevision)
   const firstDate = useFirstDate(entries, revision)
   const cycle = overviewCycle(contract ?? undefined)
   const period = contract === undefined ? undefined : periodOf(date, cycle)

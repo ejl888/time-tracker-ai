@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { balanceBefore, workedInPeriod } from '../domain/balance.ts'
 import type { WorkedMinutes } from '../domain/balance.ts'
@@ -28,14 +28,16 @@ export interface LoadedSummary {
   totals: Totals
 }
 
-/** The expected minutes loaded for the period that starts on `periodStart`. */
+/** The expected minutes loaded for the contract and the period that starts on `periodStart`. */
 interface LoadedExpected {
+  contract: Contract
   periodStart: string
   expected: number | undefined
 }
 
-/** The totals loaded for the period that starts on `periodStart`. */
+/** The totals loaded for the contract and the period that starts on `periodStart`. */
 interface LoadedTotals {
+  contract: Contract
   periodStart: string
   totals: Totals
 }
@@ -58,8 +60,8 @@ async function loadTotals(
 }
 
 /**
- * The values of the period, once loaded. A raised revision loads the
- * totals again, keeping the shown ones until then.
+ * The values of the period, once loaded. A raised revision loads them
+ * again, keeping the shown ones until then.
  */
 export function useSummary(
   { contracts, entries, labels }: SummaryServices,
@@ -74,6 +76,8 @@ export function useSummary(
 } {
   const [loadedExpected, setLoadedExpected] = useState<LoadedExpected>()
   const [loadedTotals, setLoadedTotals] = useState<LoadedTotals>()
+  // Counts the saves of Expected, so a load that started before one does not revert it.
+  const saves = useRef(0)
 
   // Loaded per period start, so moving to another day of the period keeps what is shown.
   const periodStart = period?.start.toString()
@@ -81,19 +85,19 @@ export function useSummary(
   useEffect(() => {
     if (!contract || periodStart === undefined) return
     let current = true
+    const savesBefore = saves.current
     void contracts
       .expectedFor(contract, periodStart)
       .then((expected) => {
-        if (current) setLoadedExpected({ periodStart, expected })
+        if (current && saves.current === savesBefore) {
+          setLoadedExpected({ contract, periodStart, expected })
+        }
       })
       .catch(ignoreReported)
     return () => {
       current = false
-      // Returning to this period loads it again, as its values may have changed since.
-      setLoadedExpected(undefined)
-      setLoadedTotals(undefined)
     }
-  }, [contract, periodStart, contracts])
+  }, [contract, periodStart, revision, contracts])
 
   useEffect(() => {
     if (!contract || periodStart === undefined) return
@@ -105,7 +109,7 @@ export function useSummary(
       labels,
     })
       .then((totals) => {
-        if (current) setLoadedTotals({ periodStart, totals })
+        if (current) setLoadedTotals({ contract, periodStart, totals })
       })
       .catch(ignoreReported)
     return () => {
@@ -113,18 +117,22 @@ export function useSummary(
     }
   }, [contract, periodStart, revision, contracts, entries, labels])
 
-  const shown =
-    loadedExpected?.periodStart === periodStart &&
-    loadedTotals?.periodStart === periodStart
+  // Values of another period or contract are not shown; returning to them shows them once loaded again.
+  const shows = (values: LoadedExpected | LoadedTotals | undefined) =>
+    values?.contract === contract && values?.periodStart === periodStart
   const loaded =
-    shown && loadedExpected && loadedTotals
+    shows(loadedExpected) &&
+    shows(loadedTotals) &&
+    loadedExpected &&
+    loadedTotals
       ? { expected: loadedExpected.expected, totals: loadedTotals.totals }
       : undefined
 
   function showExpected(savedStart: string, expected: number | undefined) {
+    saves.current += 1
     setLoadedExpected((previous) =>
       previous?.periodStart === savedStart
-        ? { periodStart: savedStart, expected }
+        ? { ...previous, expected }
         : previous,
     )
   }
