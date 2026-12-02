@@ -32,7 +32,8 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
      [data-model.md](data-model.md#sync-api)
    - ~~PR 4: the web app syncs (queue, catch up, first sync, sync status)~~ →
      [data-model.md](data-model.md#storage-in-phase-1), [requirements.md](requirements.md#sync-us-24)
-   - PR 5: live updates over SSE, nightly `pg_dump`
+   - PR 5: nightly `pg_dump` → [deploy.md](deploy.md#backup)
+   - PR 6: live updates over SSE
 
 ## Decisions
 
@@ -59,7 +60,7 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
 | 19 | Offline-first: every device keeps its data in localStorage and sends a change to the backend right away; changes made offline wait in a queue | The app keeps working when Tailscale or the NAS is away; the data model is ready for it (decisions 3, 4) |
 | 20 | Live sync: the backend tells the connected devices that something changed with Server-Sent Events; a device then pulls every change since the last sequence number it knows, as it also does on opening and after reconnecting | The owner wants web and phone in sync right away; changes go up over REST, so a one-way channel is enough; SSE is plain HTTP and the browser reconnects by itself; with one way for data to come in, a missed event does no harm. A phone app in the background gets no events and catches up when opened |
 | 21 | Conflicts: per record, the change that reaches the backend last wins; the backend numbers every change | One user, so real conflicts are rare; sequence numbers don't depend on device clocks |
-| 22 | PostgreSQL in the same compose file, Flyway migrations, Testcontainers in tests; a nightly `pg_dump` into a folder that Hyper Backup covers; every container gets a memory limit, set by measuring: backend 320 MB with a heap of 128 MB, PostgreSQL 192 MB, nginx 64 MB, after measuring on the NAS on 2026-11-29 (figures in `deploy.md`); measured again once sync carries real data | A real database that matches production in tests; the backup reuses the NAS's own backup; the NAS (DS1819+, 4 GB) also runs Home Assistant and Z-Wave, which the time tracker must never crowd out |
+| 22 | PostgreSQL in the same compose file, Flyway migrations, Testcontainers in tests; a nightly `pg_dump` into a folder that Hyper Backup covers; every container gets a memory limit, set by measuring: backend 320 MB with a heap of 128 MB, PostgreSQL 192 MB, nginx 64 MB, after measuring on the NAS on 2026-11-29 (figures in `deploy.md`), and the backup 32 MB until it is measured; measured again once sync carries real data | A real database that matches production in tests; the backup reuses the NAS's own backup; the NAS (DS1819+, 4 GB) also runs Home Assistant and Z-Wave, which the time tracker must never crowd out |
 | 23 | A narrow backend first: it stores and syncs records and checks their shape; domain rules (billed hours, balance, overlaps) stay in the web app until the backend has to check or compute them | The goal of phase 2 is sync; the Java domain follows when needed, while the shared sync specs run on Cucumber-JVM from the start (decision 28) |
 | 24 | Java 25 (LTS), the current Spring Boot and Maven; the code lives in `backend/` next to `web/` | Web and backend share `specs/` and the data model; CI gets a second job |
 | 25 | The first sync of a device uploads all its local data | Client-generated UUIDs don't collide, so nothing entered before the backend is lost |
