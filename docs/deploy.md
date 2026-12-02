@@ -176,11 +176,13 @@ every night at 03:00, into `backup/` in the project folder, and keeps the dumps 
 Once, when the compose file first has `backup`:
 
 1. **Compose file.** Replace `compose.yaml` in the project folder with the new `deploy/compose.yaml` (File Station),
-   then over SSH in the project folder:
+   then over SSH in the project folder create the folder for the dumps, readable by root only (Docker on the NAS
+   doesn't create a missing folder for a bind mount), and start:
    ```sh
+   sudo mkdir -m 700 backup
    sudo docker compose up -d --wait --wait-timeout 180
    ```
-   Docker creates `backup/` and the first dump is in it right away.
+   The first dump is in `backup/` right away.
 2. **Check.** `sudo docker compose ps` shows `backup` as `healthy`; `sudo ls -l backup` lists a dump. The health check
    turns `unhealthy` when the newest dump is more than 26 hours old, so a failed night shows there;
    `sudo docker compose logs --tail 20 backup` says why.
