@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jdbc.core.JdbcAggregateOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -19,10 +20,11 @@ public class RecordWriter {
 
     private final JdbcClient jdbc;
     private final JdbcAggregateOperations aggregates;
+    private final ApplicationEventPublisher events;
 
     /**
      * Replaces the record with this id, or creates it, and gives it the next sequence number; the last change wins
-     * (decision 21).
+     * (decision 21). Listeners hear of it through {@link RecordStored}.
      */
     @Transactional
     public <T extends SyncedRecord> void store(UUID id, Class<T> type, Consumer<T> change) {
@@ -32,6 +34,7 @@ public class RecordWriter {
         change.accept(record);
         record.setSequence(sequence);
         aggregates.save(record);
+        events.publishEvent(new RecordStored(sequence));
     }
 
     /**

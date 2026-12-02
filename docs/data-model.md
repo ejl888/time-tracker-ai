@@ -90,6 +90,7 @@ All paths are under `/api`; records on the wire are the JSON of the records abov
 |---|---|
 | `PUT /api/labels/{id}`, `/api/entries/{id}`, `/api/contracts/{id}`, `/api/expected-hours/{id}` | The whole record; it replaces what the backend has for that id, so the change that arrives last wins. `204 No Content` |
 | `GET /api/changes?since=<n>&limit=<m>` | The records changed after sequence number `n` (default 0, at least 0), at most `m` (default 500, 1 to 1000) |
+| `GET /api/events` | A stream of Server-Sent Events (`text/event-stream`) that stays open: an event `changed` after each stored change, with its sequence number as data |
 
 A page of changes:
 
@@ -112,6 +113,22 @@ A page of changes:
   - a path id that differs from the body's `id`;
   - a `since` or `limit` out of range.
 - Domain rules, such as unique label names, are not checked (decision 23).
+
+The event stream only says that something changed (decision 20):
+
+```text
+:connected
+
+event:changed
+data: 43
+
+:heartbeat
+```
+
+- A device fetches the changes itself with `GET /api/changes`, after an event and after (re)connecting, since events
+  sent while it was not connected are not repeated. Its own changes are announced too.
+- A comment (`:`) opens the stream and follows every 25 seconds, so proxies keep a quiet stream open and the backend
+  finds streams of devices that left.
 
 ## Storage in phase 1
 
