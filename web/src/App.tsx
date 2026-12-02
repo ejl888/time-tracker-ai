@@ -8,6 +8,7 @@ import { createServices } from './services.ts'
 import { SettingsPage } from './settings/SettingsPage.tsx'
 import { StorageAlert } from './StorageAlert.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
+import { startLiveUpdates } from './sync/liveUpdates.ts'
 import { startSyncTriggers } from './sync/triggers.ts'
 
 type Screen = 'entries' | 'settings'
@@ -31,12 +32,16 @@ function App() {
     app.sync.revision,
   )
 
-  // Catch up with the other devices when the app starts, comes back online or comes to the foreground.
+  // Catch up with the other devices when the app starts, comes back online or comes to the foreground, and when the
+  // backend says another device changed something (not where the browser has no EventSource, e.g. jsdom in tests).
   useEffect(() => {
     const stopTriggers = startSyncTriggers(app.sync, window)
+    const stopLiveUpdates =
+      'EventSource' in window ? startLiveUpdates(app.sync, window) : undefined
     void app.sync.syncNow()
     return () => {
       stopTriggers()
+      stopLiveUpdates?.()
       app.sync.stop()
     }
   }, [app])

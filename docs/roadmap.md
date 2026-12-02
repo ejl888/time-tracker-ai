@@ -33,7 +33,7 @@ Track working time in a web app and a mobile app that stay in sync, replacing th
    - ~~PR 4: the web app syncs (queue, catch up, first sync, sync status)~~ →
      [data-model.md](data-model.md#storage-in-phase-1), [requirements.md](requirements.md#sync-us-24)
    - ~~PR 5: nightly `pg_dump`~~ → [deploy.md](deploy.md#backup)
-   - PR 6: live updates over SSE
+   - ~~PR 6: live updates over SSE~~ → [data-model.md](data-model.md#sync-api)
 
 ## Decisions
 
