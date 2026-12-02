@@ -272,6 +272,14 @@ curl -s 'https://timetracker.codeable.nl/api/changes?limit=1'
 ```
 
 prints a page of at most one change (`{"labels":[…],…,"sequence":…,"more":…}`; empty lists until a device syncs).
+The live updates' stream stays open:
+
+```sh
+curl -N https://timetracker.codeable.nl/api/events
+```
+
+prints `:connected` at once and `:heartbeat` every 25 seconds; a change made in the app prints `event:changed` with
+its sequence number. If the lines only come in bursts, a proxy buffers the stream. Ctrl-C stops it.
 
 The first time a browser opens a version that syncs, it sends all the data it has to the backend and fetches what
 the backend has, so data entered before the backend existed ends up on every device. That happens as soon as the app
@@ -279,8 +287,8 @@ opens, so remove data that should not be shared before opening it: in Chrome's D
 storage → the app's address, delete the `timetracker.*` keys.
 
 Then open the app on the laptop and the phone: both show `✓ Synced` in the header (next to the menu icon on a
-phone). A label added on one shows on the other after switching to it. `Can't reach the server` means the browser gets
-no answer from `/api/`: check the backend as above.
+phone). A label added on one shows on the other right away, without switching to it. `Can't reach the server` means
+the browser gets no answer from `/api/`: check the backend as above.
 
 ## Building locally
 

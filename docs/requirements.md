@@ -213,8 +213,8 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
   until the message is dismissed.
 - When changes from another device arrive, lists and totals refresh; an open editor keeps what was typed, and saving
   it sends that change, which then wins.
-- Until live updates (roadmap step 8, PR 6), another device's change shows when the app opens, comes to the
-  foreground, comes back online or sends a change of its own.
+- Another device's change shows right away while the app is in the foreground; otherwise it shows when the app comes
+  to the foreground, comes back online or sends a change of its own.
 
 #### Errors
 
