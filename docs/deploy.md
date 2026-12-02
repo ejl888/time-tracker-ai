@@ -164,8 +164,88 @@ Once, when the compose file first has `backend` and `db` (step 8 of the roadmap)
    128 MB (since raised to 192 MB) and nginx 6 MB of 64 MB (decision 22). Measure again once sync carries real data;
    if a container then comes close to its limit, or stays far below it, the limits are adjusted in a follow-up PR.
 
-The database lives in the Docker volume `timetracker_db-data`; a nightly `pg_dump` for Hyper Backup follows in a
-later PR.
+The database lives in the Docker volume `timetracker_db-data`; the `backup` service dumps it every night (see
+[Backup](#backup)).
+
+## Backup
+
+The `backup` service in `deploy/compose.yaml` dumps the database with `pg_dump` (custom format) when it starts and
+every night at 03:00, into `backup/` in the project folder, and keeps the dumps of the last 14 days
+(`timetracker-<date>-<time>.dump`, readable by root only). Hyper Backup copies that folder off the NAS (decision 22).
+
+Once, when the compose file first has `backup`:
+
+1. **Compose file.** Replace `compose.yaml` in the project folder with the new `deploy/compose.yaml` (File Station),
+   then over SSH in the project folder:
+   ```sh
+   sudo docker compose up -d --wait --wait-timeout 180
+   ```
+   Docker creates `backup/` and the first dump is in it right away.
+2. **Check.** `sudo docker compose ps` shows `backup` as `healthy`; `sudo ls -l backup` lists a dump. The health check
+   turns `unhealthy` when the newest dump is more than 26 hours old, so a failed night shows there;
+   `sudo docker compose logs --tail 20 backup` says why.
+3. **Hyper Backup.** In Hyper Backup, add the folder `docker/timetracker/backup` to a backup task (or check that the
+   task already covers `docker/timetracker`), scheduled after 03:05 so it gets that night's dump. Its versions go
+   back further than the 14 days on the NAS.
+4. **Measure memory** of `backup` with `sudo docker stats --no-stream`, as for the other containers; its limit is
+   32 MB.
+5. **Try a restore** with the drill below.
+
+### Restore drill
+
+Restores the newest dump into a scratch database next to the real one, without touching the app. Over SSH in the
+project folder:
+
+```sh
+dump=$(sudo ls -1t backup | head -1)
+sudo docker compose exec -T db createdb -U timetracker timetracker_restore_test
+sudo cat "backup/$dump" |
+  sudo docker compose exec -T db pg_restore -U timetracker -d timetracker_restore_test --exit-on-error
+for db in timetracker timetracker_restore_test; do
+  sudo docker compose exec -T db psql -U timetracker -d "$db" -Atc \
+    "select (select count(*) from label), (select count(*) from entry),
+       (select count(*) from contract), (select count(*) from expected_hours)"
+done
+sudo docker compose exec -T db dropdb -U timetracker timetracker_restore_test
+```
+
+Both lines show the counts of labels, entries, contracts and expected hours; they are the same, apart from changes
+made since the dump.
+
+### Restoring
+
+Only when the database is lost or damaged. This puts the database back to the moment of the dump. Over SSH in the
+project folder:
+
+1. **Stop** the backend and the backup, so the devices can't send changes and no dump of the damaged database pushes
+   the good ones aside:
+   ```sh
+   sudo docker compose stop backend backup
+   ```
+2. **Pick a dump** from before the damage: `sudo ls -lt backup`. The newest ones may already hold the damage, and
+   every start of `backup` since then added one; Hyper Backup has older versions.
+3. **Restore** into a new, empty database, in one transaction, so a failure leaves nothing half done:
+   ```sh
+   sudo docker compose exec -T db dropdb -U timetracker --force timetracker
+   sudo docker compose exec -T db createdb -U timetracker timetracker
+   sudo cat backup/<file>.dump |
+     sudo docker compose exec -T db pg_restore -U timetracker -d timetracker --single-transaction --exit-on-error
+   ```
+   A migration newer than the dump runs again when the backend starts.
+4. **Reset the devices.** Each device remembers the sequence number of the newest change it fetched, which is higher
+   than the restored database's, so it would miss the changes made after the restore. On every device, open the app
+   (it shows `Can't reach the server`), delete the `timetracker.syncSequence` key and close the app. In Chrome's
+   DevTools: Application → Local storage → the app's address. For a phone, from the laptop: an Android phone over USB
+   in `chrome://inspect`, an iPhone with Web Inspector on in Safari's settings, over USB in the Mac's Safari →
+   Develop menu.
+5. **Start** the backend and the backup:
+   ```sh
+   sudo docker compose start backend backup
+   ```
+6. **Sync the devices one by one**, the one with the oldest data first and the most up-to-date one last: open the app
+   and wait for `✓ Synced`. Without a sequence number the app syncs as the first time: it sends everything it has, so
+   changes made after the dump come back, and the last change to arrive wins. Then open the app once more on the
+   others, so they fetch the most up-to-date device's versions.
 
 ## Updating
 

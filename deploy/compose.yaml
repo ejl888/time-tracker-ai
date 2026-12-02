@@ -52,5 +52,74 @@ services:
       interval: 10s
       start_period: 30s
 
+  # Dumps the database at its start and every night into ./backup, which Hyper Backup covers; keeps 14 days of dumps.
+  backup:
+    # The same image as db, so pg_dump matches the server's version.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: timetracker
+      PGDATABASE: timetracker
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: Europe/Amsterdam
+      # When the nightly dump runs; set it a minute ahead to try the service. Not between 02:00 and 03:00, which a
+      # clock change skips or repeats.
+      BACKUP_AT: '03:00'
+    volumes:
+      - ./backup:/backup
+    mem_limit: 32m
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Without an init, the shell as PID 1 ignores Docker's stop signal and is killed only after 10 s.
+    init: true
+    # Not the image's entrypoint, which would start a PostgreSQL server.
+    entrypoint: ['sh', '-c']
+    command:
+      - |
+        # The dumps hold all data: readable by root only, like .env.
+        umask 077
+        at() {
+          date -d "$$1 $$BACKUP_AT" +%s
+        }
+        if ! at "$$(date +%Y-%m-%d)" >/dev/null; then
+          echo "BACKUP_AT is not a time: $$BACKUP_AT" >&2
+          exit 1
+        fi
+        dump() {
+          # Written under a temporary name first, so a failed dump never looks like a good one.
+          if pg_dump -Fc -f /backup/.timetracker.tmp; then
+            name=/backup/timetracker-$$(date +%Y-%m-%d-%H%M).dump
+            mv /backup/.timetracker.tmp "$$name"
+            echo "Dumped $$name"
+            # By age, not by count: restarts after a data loss can't push the good dumps out.
+            find /backup -name 'timetracker-*.dump' -mmin +20160 -delete
+          else
+            rm -f /backup/.timetracker.tmp
+            echo 'Dump failed; the earlier dumps are kept' >&2
+          fi
+        }
+        dump
+        while true; do
+          now=$$(date +%s)
+          next=$$(at "$$(date +%Y-%m-%d)")
+          # Past today's time: tomorrow's. Today's time plus 24 hours falls on tomorrow also around a clock change.
+          if [ "$$next" -le "$$now" ]; then
+            next=$$(at "$$(date -d @$$((next + 86400)) +%Y-%m-%d)")
+          fi
+          sleep $$((next - now))
+          dump
+        done
+    healthcheck:
+      # Unhealthy once the newest dump is older than 26 hours (a night is 25 at the clock change in autumn), so
+      # `docker compose ps` shows a failed night.
+      test: ['CMD-SHELL', 'find /backup -name "timetracker-*.dump" -mmin -1560 | grep -q .']
+      interval: 1m
+      start_period: 2m
+
 volumes:
   db-data:
