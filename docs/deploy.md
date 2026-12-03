@@ -187,7 +187,7 @@ Once, when the compose file first has `backup`:
    The first dump is in `backup/` right away.
 2. **Check.** `sudo docker compose ps` shows `backup` as `healthy`; `sudo ls -l backup` lists a dump. The health check
    turns `unhealthy` when the newest dump is more than 26 hours old, so a failed night shows there;
-   `sudo docker compose logs --tail 20 backup` says why.
+   `sudo docker compose logs --tail 20 backup` says why. The daily check under [Alerts](#alerts) mails it.
 3. **Hyper Backup.** In Hyper Backup, add the folder `docker/timetracker/backup` to a backup task (or check that the
    task already covers `docker/timetracker`), scheduled after 03:05 so it gets that night's dump. Its versions go
    back further than the 14 days on the NAS.
@@ -251,6 +251,33 @@ project folder:
    changes made after the dump come back, and the last change to arrive wins. Then open the app once more on the
    others, so they fetch the most up-to-date device's versions.
 
+## Alerts
+
+DSM sends no notice when a container stops or turns `unhealthy`, and Hyper Backup copies stale dumps without
+complaint. So a daily task runs `deploy/check.sh`, which checks that all four containers run, that `backend`, `db` and
+`backup` are `healthy`, and that there is a dump of today. When something is wrong it prints what, with
+`docker compose ps` and the backup's last log lines, and DSM mails that. Once:
+
+1. **Script.** Upload `deploy/check.sh` into the project folder next to `compose.yaml` (File Station). The folder
+   must be named `timetracker`: docker compose takes the project's name from it, and finds the containers by that
+   name.
+2. **Time zone.** Control Panel → Regional Options → Time shows "(GMT+01:00) Amsterdam, Berlin, …": the dumps are
+   named in Amsterdam's time, and the check looks for today's date in the NAS's.
+3. **Task.** Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script, user `root`, daily at
+   04:00, an hour after the dump, with the project folder's path:
+   ```sh
+   sh /volume1/docker/timetracker/check.sh
+   ```
+   In the task's settings, turn on "Send run details by email" with "only when the script terminates abnormally"
+   (needs Control Panel → Notification → Email, as for the certificate renewal). Keep DSM's automatic updates and
+   any power schedule away from 04:00: a container that is just restarting then gives a false alarm.
+4. **Test.** Over SSH in the project folder, `sudo docker compose stop backup`; in Task Scheduler select the task →
+   Run. A mail arrives that lists only `backup: exited …` (anything else listed is a real problem, or the check
+   itself failing). Then start it again and wait until it is healthy, and Run once more: no mail.
+   ```sh
+   sudo docker compose up -d --wait backup
+   ```
+
 ## Updating
 
 After a merge to `main` the new images are in GHCR a few minutes later, once both `publish` jobs of the run on `main`
@@ -261,6 +288,8 @@ sudo docker compose pull && sudo docker compose up -d --wait --wait-timeout 180
 ```
 
 Container Manager's Build doesn't always pull a newer `latest`, so SSH is the reliable way.
+
+When a merge changed `deploy/compose.yaml` or `deploy/check.sh`, upload it into the project folder first.
 
 `--wait` returns once every container with a health check is `healthy`. That takes half a minute to a minute, as the
 first health check runs 30 s after the start; until the backend is up, nginx answers `/api/` with a 502. If a container
