@@ -41,8 +41,13 @@ export interface Sync {
   refused(): number
   /** Sets the count of refused changes back to 0. */
   dismissRefused(): void
-  /** Raised by one after each cycle that stored records from another device, so the screens load again. */
+  /**
+   * Raised by one after each cycle that stored records from another device, and after a change in another tab, so the
+   * screens load again.
+   */
   revision(): number
+  /** Another tab changed the stored data: raises the revision and reads the waiting changes again. */
+  changedElsewhere(): void
   /** Calls the listener whenever the status or the revision changes; returns a function that stops it. */
   subscribe(listener: () => void): () => void
 }
@@ -289,6 +294,10 @@ export function createSync({
     refused: status.refused,
     dismissRefused: status.dismissRefused,
     revision: () => revision,
+    changedElsewhere() {
+      revision++
+      status.changed()
+    },
     subscribe: status.subscribe,
   }
 }

@@ -11,7 +11,7 @@ import type { Repository } from '../domain/repository.ts'
 import { BackendError } from './backend.ts'
 import type { BackendClient, ChangesPage } from './backend.ts'
 import type { Kind, Repositories } from './kinds.ts'
-import { QUEUE_KEY } from './queue.ts'
+import { QUEUE_KEY, createSyncQueue } from './queue.ts'
 import type { Change } from './queue.ts'
 import { SEQUENCE_KEY, createSync } from './sync.ts'
 
@@ -800,4 +800,33 @@ test('of the fetched records, only those that differ from the stored ones are sa
   expect(save).toHaveBeenCalledWith(renamedElsewhere)
   expect(sync.revision()).toBe(1)
   expect(await local.label.get(HELPDESK.id)).toEqual(renamedElsewhere)
+})
+
+// Another tab of the app changed the stored data.
+
+test('a change in another tab raises the revision by one and tells the listeners', () => {
+  const { sync } = setUp()
+  const seen: number[] = []
+  sync.subscribe(() => seen.push(sync.revision()))
+
+  sync.changedElsewhere()
+
+  expect(sync.revision()).toBe(1)
+  expect(seen).toEqual([1])
+})
+
+test('a change of the queue in another tab shows in the waiting count', () => {
+  const { sync } = setUp()
+  const listener = vi.fn()
+  sync.subscribe(listener)
+  expect(sync.status().waiting).toBe(0)
+
+  // The other tab queues its changes in the shared storage.
+  const otherTabQueue = createSyncQueue(localStorage)
+  otherTabQueue.add({ kind: 'label', record: SUPPORT })
+  otherTabQueue.add({ kind: 'entry', record: ENTRY })
+  sync.changedElsewhere()
+
+  expect(sync.status().waiting).toBe(2)
+  expect(listener).toHaveBeenCalled()
 })
