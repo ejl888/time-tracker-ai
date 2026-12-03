@@ -830,3 +830,127 @@ test('a change of the queue in another tab shows in the waiting count', () => {
   expect(sync.status().waiting).toBe(2)
   expect(listener).toHaveBeenCalled()
 })
+
+// Tabs share the storage; with Web Locks only one tab's cycle runs at a time.
+
+/** A lock manager like `navigator.locks`: callbacks for the same name run one after another. */
+function fakeLocks() {
+  const tails = new Map<string, Promise<void>>()
+  const requested: string[] = []
+  return {
+    requested,
+    request(name: string, callback: () => Promise<void>): Promise<void> {
+      requested.push(name)
+      const run = (tails.get(name) ?? Promise.resolve()).then(callback)
+      tails.set(
+        name,
+        run.catch(() => {}),
+      )
+      return run
+    },
+  }
+}
+
+/** Two tabs of the app: each its own engine and records, sharing the storage, the backend and the lock manager. */
+function twoTabs(locks: ReturnType<typeof fakeLocks>) {
+  const stub = stubBackend()
+  function tab() {
+    return createSync({
+      backend: stub.backend,
+      storage: localStorage,
+      repositories: repositories(),
+      locks,
+    })
+  }
+  return { ...stub, a: tab(), b: tab() }
+}
+
+test('a cycle runs inside the sync lock', async () => {
+  const locks = fakeLocks()
+  const { a } = twoTabs(locks)
+
+  await a.syncNow()
+
+  expect(locks.requested).toEqual(['timetracker.sync'])
+})
+
+test('without a lock manager option, the cycle uses the browser’s Web Locks', async () => {
+  const locks = fakeLocks()
+  Object.defineProperty(navigator, 'locks', {
+    value: locks,
+    configurable: true,
+  })
+  try {
+    const { sync } = setUp()
+
+    await sync.syncNow()
+
+    expect(locks.requested).toEqual(['timetracker.sync'])
+  } finally {
+    Reflect.deleteProperty(navigator, 'locks')
+  }
+})
+
+test('while one tab’s cycle runs, another tab’s cycle waits for it before it calls the backend', async () => {
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  const { a, b, backend, sent } = twoTabs(fakeLocks())
+  const held = gate()
+  const put = backend.put.bind(backend)
+  const putSpy = vi
+    .spyOn(backend, 'put')
+    .mockImplementationOnce(async (kind, record) => {
+      await held.opened
+      return put(kind, record)
+    })
+  const changesSpy = vi.spyOn(backend, 'changes')
+
+  a.changed('label', SUPPORT)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(putSpy).toHaveBeenCalledTimes(1)
+
+  const otherTab = b.syncNow()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(putSpy).toHaveBeenCalledTimes(1)
+  expect(changesSpy).not.toHaveBeenCalled()
+
+  held.release()
+  await otherTab
+  await a.idle()
+
+  // Tab B read the queue once tab A's cycle was done: nothing was left to send.
+  expect(putSpy).toHaveBeenCalledTimes(1)
+  expect(sent).toEqual([{ kind: 'label', record: SUPPORT }])
+  expect(changesSpy).toHaveBeenCalledTimes(2)
+  expect(queued()).toEqual([])
+})
+
+test('a tab’s cycle that sends an older version of a record does not land after another tab sent the newer one', async () => {
+  localStorage.setItem(SEQUENCE_KEY, '3')
+  const { a, b, backend, sent } = twoTabs(fakeLocks())
+  const renamed: Label = {
+    ...SUPPORT,
+    name: 'Customer support',
+    updatedAt: '2026-11-30T11:00:00.000Z',
+  }
+  // Tab B queued the first version and its cycle is sending it.
+  const held = gate()
+  const put = backend.put.bind(backend)
+  vi.spyOn(backend, 'put').mockImplementationOnce(async (kind, record) => {
+    await held.opened
+    return put(kind, record)
+  })
+  b.changed('label', SUPPORT)
+  await vi.advanceTimersByTimeAsync(0)
+
+  // Meanwhile tab A saves a newer version.
+  a.changed('label', renamed)
+  await vi.advanceTimersByTimeAsync(0)
+  held.release()
+  await b.idle()
+  await a.idle()
+
+  expect(
+    sent.filter((change) => change.record.id === SUPPORT.id).at(-1),
+  ).toEqual({ kind: 'label', record: renamed })
+  expect(queued()).toEqual([])
+})
