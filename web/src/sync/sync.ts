@@ -22,6 +22,9 @@ export const SEQUENCE_KEY = 'timetracker.syncSequence'
 /** The localStorage key set once the first sync put the local records in the queue, until it stores a sequence. */
 export const FIRST_SYNC_KEY = 'timetracker.syncFirstQueued'
 
+/** The name of the Web Lock a cycle holds. */
+const LOCK_NAME = 'timetracker.sync'
+
 /** The kinds in the order the first sync queues them: labels before the entries that use them. */
 const KINDS: Kind[] = ['label', 'entry', 'contract', 'expectedHours']
 
@@ -52,6 +55,12 @@ export interface Sync {
   subscribe(listener: () => void): () => void
 }
 
+/** What the sync needs of a lock manager such as `navigator.locks`. */
+export interface Locks {
+  /** Runs the callback once no other holder of the named lock runs; resolves when it is done. */
+  request(name: string, callback: () => Promise<void>): Promise<void>
+}
+
 export interface SyncOptions {
   backend: BackendClient
   /** Where the queue and the sequence number are kept. */
@@ -64,6 +73,12 @@ export interface SyncOptions {
   connection?: Connection
   /** Where a damaged queue is reported, under its own key; not reported by default. */
   storageStatus?: StorageStatus
+  /**
+   * Lets one cycle run at a time across the tabs; the browser's Web Locks by default, if it has them. Tabs share the
+   * queue and the sequence number: two cycles at once could send an older queued version after a newer one, which
+   * would then win.
+   */
+  locks?: Locks
 }
 
 /**
@@ -107,6 +122,7 @@ export function createSync({
   timers = globalTimers,
   connection = alwaysOnline,
   storageStatus,
+  locks = globalThis.navigator?.locks,
 }: SyncOptions): Sync {
   const queue = createSyncQueue(storage)
   const retry = createRetry(timers, () => void request())
@@ -249,10 +265,17 @@ export function createSync({
     }
   }
 
+  /** Runs a cycle once no other tab's cycle runs; it reads the queue only then. */
+  function lockedCycle(): Promise<void> {
+    if (!locks) return cycle()
+    // Web Locks pass the lock to the callback; the cycle does not need it.
+    return locks.request(LOCK_NAME, () => cycle())
+  }
+
   /** Runs a cycle, or queues one more after the cycle that runs. */
   function request(): Promise<void> {
     if (!running) {
-      running = cycle().finally(() => {
+      running = lockedCycle().finally(() => {
         running = undefined
       })
       return running
