@@ -202,6 +202,7 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
   working; changes that can't be sent wait on the device and are sent in order once the backend can be reached again.
 - A change made on another device shows without reloading. When the app opens or the connection comes back, it fetches
   every change it missed.
+- Another tab of the same browser shows a change right away too.
 - When the same record is changed on two devices, the change that reaches the backend last wins, for the whole record.
 - Deleting is a change like any other, so a deletion reaches the other devices too.
 - The first time a device connects, it sends all the data it has and fetches all the data the backend has; nothing

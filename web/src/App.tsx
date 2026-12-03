@@ -9,6 +9,7 @@ import { SettingsPage } from './settings/SettingsPage.tsx'
 import { StorageAlert } from './StorageAlert.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { startLiveUpdates } from './sync/liveUpdates.ts'
+import { startOtherTabUpdates } from './sync/otherTabs.ts'
 import { startSyncTriggers } from './sync/triggers.ts'
 
 type Screen = 'entries' | 'settings'
@@ -34,13 +35,16 @@ function App() {
 
   // Catch up with the other devices when the app starts, comes back online or comes to the foreground, and when the
   // backend says another device changed something (not where the browser has no EventSource, e.g. jsdom in tests).
+  // Show what another tab of this browser changed right away.
   useEffect(() => {
     const stopTriggers = startSyncTriggers(app.sync, window)
+    const stopOtherTabs = startOtherTabUpdates(app.sync, window)
     const stopLiveUpdates =
       'EventSource' in window ? startLiveUpdates(app.sync, window) : undefined
     void app.sync.syncNow()
     return () => {
       stopTriggers()
+      stopOtherTabs()
       stopLiveUpdates?.()
       app.sync.stop()
     }

@@ -458,3 +458,32 @@ test('shows a label from another device on the Settings screen after a sync, wit
   const list = await screen.findByRole('list')
   expect(await within(list).findByDisplayValue('Travel')).toBeInTheDocument()
 })
+
+// Changes from another tab
+
+test('shows a label added in another tab on the Settings screen, without leaving it', async () => {
+  stubBackend()
+  render(<App />)
+  await openSettings()
+  await addLabel('Support')
+  expect(screen.queryByDisplayValue('Travel')).not.toBeInTheDocument()
+
+  // The other tab stores the label next to the ones there are, and the browser tells this tab.
+  const stored: unknown[] = JSON.parse(
+    localStorage.getItem('timetracker.labels') ?? '[]',
+  )
+  localStorage.setItem(
+    'timetracker.labels',
+    JSON.stringify([...stored, TRAVEL]),
+  )
+  window.dispatchEvent(
+    new StorageEvent('storage', {
+      key: 'timetracker.labels',
+      storageArea: window.localStorage,
+    }),
+  )
+
+  const list = await screen.findByRole('list')
+  expect(await within(list).findByDisplayValue('Travel')).toBeInTheDocument()
+  expect(within(list).getByDisplayValue('Support')).toBeInTheDocument()
+})
