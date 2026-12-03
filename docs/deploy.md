@@ -161,8 +161,10 @@ Once, when the compose file first has `backend` and `db` (step 8 of the roadmap)
    sudo docker stats --no-stream
    ```
    The first measurement on the NAS, with an empty database: backend 179 MB of its 320 MB, the database 84 MB of
-   128 MB (since raised to 192 MB) and nginx 6 MB of 64 MB (decision 22). Measure again once sync carries real data;
-   if a container then comes close to its limit, or stays far below it, the limits are adjusted in a follow-up PR.
+   128 MB (since raised to 192 MB) and nginx 6 MB of 64 MB (decision 22). Measured again on 2026-12-03, with a few
+   days of synced data, live updates and the backup running: backend 199 MB of 320 MB, the database 36 MB of 192 MB,
+   nginx 6 MB of 64 MB and the backup 1 MB of 32 MB between dumps. The limits stay as they are; measure again once
+   months of data are in, and if a container then comes close to its limit, adjust it in a follow-up PR.
 
 The database lives in the Docker volume `timetracker_db-data`; the `backup` service dumps it every night (see
 [Backup](#backup)).
