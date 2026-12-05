@@ -8,6 +8,7 @@ import { todayIn } from '../domain/entries.ts'
 import type { LabelService } from '../domain/labels.ts'
 import {
   adjacentPeriod,
+  dayAfter,
   daysShown,
   firstPeriod,
   openDay,
@@ -26,6 +27,7 @@ import {
   usePeriodEntries,
   usePrefill,
 } from './useOverview.ts'
+import { useArrowKeys } from './useArrowKeys.ts'
 import { useSwipe } from './useSwipe.ts'
 import { editorOf, focusesAddRow, useView } from './useView.ts'
 import { scrollToTop } from '../scrollToTop.ts'
@@ -55,8 +57,18 @@ export function EntriesPage({
   menu,
 }: EntriesPageProps) {
   const today = todayIn(clock.now(), timeZone)
-  const { view, goTo, open, edit, cancelEdit, edited, added, refresh } =
-    useView(today)
+  const {
+    view,
+    goTo,
+    step,
+    revealed,
+    open,
+    edit,
+    cancelEdit,
+    edited,
+    added,
+    refresh,
+  } = useView(today)
   const [shownSync, setShownSync] = useState(syncRevision)
   if (syncRevision !== shownSync) {
     setShownSync(syncRevision)
@@ -81,10 +93,26 @@ export function EntriesPage({
     scrollToTop()
   }
 
-  const swipe = useSwipe((step) => {
-    const other = period && adjacentPeriod(period, cycle, first, today, step)
-    if (other) goToPeriod(other, slideOf(step))
-  })
+  /** Goes one period forward (1) or back (-1), if there is one; returns whether it did. */
+  function stepPeriod(way: -1 | 1): boolean {
+    const other = period && adjacentPeriod(period, cycle, first, today, way)
+    if (other) goToPeriod(other, slideOf(way))
+    return other !== undefined
+  }
+
+  /** Opens the day above (-1) or below (1) the open one, if there is one; returns whether it did. */
+  function stepDay(way: -1 | 1): boolean {
+    const other = period && dayAfter(daysShown(period, today), date, way)
+    if (other === undefined) return false
+    // Take focus away, so the sticky bar's scroll padding applies again when the day scrolls into view.
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
+    step(other)
+    return true
+  }
+
+  const swipe = useSwipe(stepPeriod)
+  useArrowKeys((axis, way) => (axis === 'period' ? stepPeriod : stepDay)(way))
 
   return (
     <section className="entries-page" {...swipe}>
@@ -118,6 +146,8 @@ export function EntriesPage({
             <OpenDay
               key={day.date.toString()}
               day={day}
+              revealed={view.reveal}
+              onRevealed={revealed}
               isToday={day.date.equals(today)}
               entries={entries}
               timeZone={timeZone}

@@ -110,6 +110,7 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 | US-22 | As a user, I want the next entry's start time to follow when I change an entry's end time (and the previous entry's end time to follow when I change a start time), so that adjacent entries stay adjacent without editing both. | Should |
 | US-23 | As a user, I want to create a new label by typing a name that doesn't exist yet in the label field and confirming it, billable by default and optionally marked non-billable in the confirmation, so that I can log an entry with a new label without leaving the entry row. | Should |
 | US-24 | As a user, I want my laptop and phone to stay in sync through the backend, also when one of them was offline, so that I see the same entries, labels and contracts on both. | Must |
+| US-25 | As a user, I want to use the arrow keys on my laptop to go to the previous and next period and to move the active day, so that I can browse without the mouse. | Should |
 
 ### Rules
 
@@ -189,6 +190,12 @@ _Priority: **Must** (first version), **Should** (soon after), **Could** (later).
 - Swiping (US-19): on a touch screen, a quick horizontal swipe of at least 60px that doesn't start in an entry form
   goes to the next period (swipe left) or the previous one (swipe right), as far as the arrows go. Going to another
   period with a swipe or the arrows slides the days in, unless the system asks for reduced motion.
+- Arrow keys (US-25): ← and → go to the previous and next period, like a swipe; ↑ and ↓ make the day above or below
+  active, in the order on the screen (the newest day is on top), and stop at the first and last day shown, weekend days
+  included. The new active day scrolls into view as far as needed and its entry row gets no focus. Holding ← or →
+  goes one period only. The keys do nothing in a field, an entry form or the menu, or with Alt, Ctrl, Cmd or Shift
+  held; at the first or last day or period they scroll the page as usual. On a phone a vertical swipe stays
+  scrolling; a tap makes a day active.
 - Laptop: the app title and tabs are shown, and the totals include a short explanation each.
 
 #### Contracts
