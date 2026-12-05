@@ -11,6 +11,8 @@ interface View {
   editor: Editor | undefined
   /** The add row gets focus with a prefill of this revision or later; undefined for no focus. */
   focusAt: number | undefined
+  /** Whether the open day scrolls into view when shown, after stepping to it with an arrow key. */
+  reveal: boolean
 }
 
 interface Editor {
@@ -49,6 +51,7 @@ export function useView(initial: Temporal.PlainDate) {
     revision: 0,
     editor: undefined,
     focusAt: undefined,
+    reveal: false,
   })
 
   return {
@@ -56,12 +59,40 @@ export function useView(initial: Temporal.PlainDate) {
 
     /** Shows another date, closing any open editor. */
     goTo(date: Temporal.PlainDate) {
-      setView((v) => ({ ...v, date, editor: undefined, focusAt: undefined }))
+      setView((v) => ({
+        ...v,
+        date,
+        editor: undefined,
+        focusAt: undefined,
+        reveal: false,
+      }))
+    },
+
+    /** Like `goTo`, with the open day scrolled into view. */
+    step(date: Temporal.PlainDate) {
+      setView((v) => ({
+        ...v,
+        date,
+        editor: undefined,
+        focusAt: undefined,
+        reveal: true,
+      }))
+    },
+
+    /** After the open day scrolled into view: it doesn't scroll again when it shows again, e.g. after a reload. */
+    revealed() {
+      setView((v) => ({ ...v, reveal: false }))
     },
 
     /** Like `goTo`, with focus on the add row. */
     open(date: Temporal.PlainDate) {
-      setView((v) => ({ ...v, date, editor: undefined, focusAt: 0 }))
+      setView((v) => ({
+        ...v,
+        date,
+        editor: undefined,
+        focusAt: 0,
+        reveal: false,
+      }))
     },
 
     /** Opens the editor of an entry, closing any other. */

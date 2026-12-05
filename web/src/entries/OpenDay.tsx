@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useRef } from 'react'
 import type { Prefill } from '../domain/entries.ts'
 import { AddEntryRow } from './AddEntryRow.tsx'
 import {
@@ -19,6 +20,10 @@ interface OpenDayProps extends DayEntriesProps {
   prefill: Prefill | undefined
   /** Whether the add row gets focus. */
   focused: boolean
+  /** Whether the day scrolls into view when it opens, after stepping to it with an arrow key. */
+  revealed: boolean
+  /** Called once the day scrolled into view, so it doesn't scroll again when it shows again. */
+  onRevealed: () => void
   /** Called after an entry was added. */
   onAdded: () => void
 }
@@ -29,12 +34,29 @@ export function OpenDay({
   timeZone,
   prefill,
   focused,
+  revealed,
+  onRevealed,
   onAdded,
   ...dayEntries
 }: OpenDayProps) {
   const { day, entries, editing } = dayEntries
+  const ref = useRef<HTMLElement>(null)
+
+  const scrolled = useEffectEvent(onRevealed)
+
+  // Keyed by date, so this runs once for each day that opens. jsdom has no scrollIntoView.
+  useEffect(() => {
+    if (!revealed) return
+    ref.current?.scrollIntoView?.({ block: 'nearest' })
+    scrolled()
+  }, [revealed])
+
   return (
-    <section className="day active" aria-label={formatLongDate(day.date)}>
+    <section
+      ref={ref}
+      className="day active"
+      aria-label={formatLongDate(day.date)}
+    >
       <DayHead
         name={
           <h3 className="day-name" aria-label={formatDateHeading(day.date)}>

@@ -6,6 +6,7 @@ import {
   adjacentPeriod,
   canGoBack,
   canGoForward,
+  dayAfter,
   daysShown,
   firstPeriod,
   openDay,
@@ -440,5 +441,35 @@ describe('adjacentPeriod', () => {
     expect(
       adjacentStart(weekOf('2026-11-18'), 'week', undefined, '2026-11-25', 1),
     ).toBe('2026-11-23')
+  })
+})
+
+describe('dayAfter', () => {
+  /** The days from top to bottom: Wed 18 to Mon 16 November 2026. */
+  const days = ['2026-11-18', '2026-11-17', '2026-11-16'].map(date)
+
+  /** The day `step` places from the open date, as text. */
+  const after = (openDate: string, step: -1 | 1) =>
+    dayAfter(days, date(openDate), step)?.toString()
+
+  test('is the day above or below a day in the middle', () => {
+    expect(after('2026-11-17', -1)).toBe('2026-11-18')
+    expect(after('2026-11-17', 1)).toBe('2026-11-16')
+  })
+
+  test('is undefined above the top day', () => {
+    expect(after('2026-11-18', -1)).toBeUndefined()
+    expect(after('2026-11-18', 1)).toBe('2026-11-17')
+  })
+
+  test('is undefined below the bottom day', () => {
+    expect(after('2026-11-16', 1)).toBeUndefined()
+    expect(after('2026-11-16', -1)).toBe('2026-11-17')
+  })
+
+  test('is undefined for a day that is not in the list', () => {
+    expect(after('2026-11-19', -1)).toBeUndefined()
+    expect(after('2026-11-19', 1)).toBeUndefined()
+    expect(after('2026-11-15', -1)).toBeUndefined()
   })
 })

@@ -26,6 +26,16 @@ export function daysShown(
   )
 }
 
+/** The day `step` places from the open date in the list of days, top to bottom; undefined at an edge. */
+export function dayAfter(
+  days: readonly Temporal.PlainDate[],
+  openDate: Temporal.PlainDate,
+  step: -1 | 1,
+): Temporal.PlainDate | undefined {
+  const index = days.findIndex((day) => day.equals(openDate))
+  return index === -1 ? undefined : days[index + step]
+}
+
 /** The day the period opens on: today, or in another period its last workday (Monday to Friday). */
 export function openDay(
   period: Period,
